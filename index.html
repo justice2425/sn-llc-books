@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLC Books</title>
 <!--
-  LLC Books 1.5: a cash-basis ledger, invoicing and receipt store for a single-member LLC,
+  LLC Books 1.6: a cash-basis ledger, invoicing and receipt store for a single-member LLC,
   built as a Standard Notes editor plugin. All data, including receipt images, is stored as JSON
   in the text of the note that is open. This page makes no network requests.
   Communication with Standard Notes uses the official component relay (component-relay.js, AGPL-3.0).
@@ -111,6 +111,7 @@ details[open] summary{margin-bottom:10px}
 .clock{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;padding-top:3px}
 .att{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:9px 12px;margin-bottom:8px;background:var(--panel)}
 .att.warn{border-left-color:var(--warn)}.att.ok{border-left-color:var(--good)}
+.sheet.doc .st-top{margin-bottom:14px}.sheet .st-biz{font-size:13px;color:#444}.sheet .st-title{font-size:20px;font-weight:700}.sheet .st-sub{font-size:12px;color:#555}.sheet table.stmt{border-collapse:collapse;width:100%;font-size:13px}.sheet table.stmt th{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;text-align:right;border-bottom:2px solid #111;padding:5px 6px;background:none;color:#111}.sheet table.stmt td{padding:4px 6px;border-bottom:1px solid #e3e3e3;color:#111}.sheet table.stmt td.num{text-align:right;white-space:nowrap}.sheet tr.st-head td{font-weight:700;padding-top:12px;border-bottom:1px solid #999}.sheet tr.st-sub td{font-weight:650;border-top:1px solid #999;background:none}.sheet tr.st-total td{font-weight:700;border-top:2px solid #111;border-bottom:3px double #111;background:none}.sheet tr.st-warn td{color:#a86400}.sheet .st-note{font-size:11px;color:#666}.sheet .st-foot{font-size:11px;color:#555;margin-top:12px}
 [hidden]{display:none!important}
 #overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px;z-index:10}
 #overlay .box{background:var(--bg);border:1px solid var(--line);border-radius:10px;max-width:820px;width:100%;padding:16px}
@@ -159,6 +160,7 @@ details[open] summary{margin-bottom:10px}
     <button role="tab" data-tab="invoices" aria-selected="false">Invoices</button>
     <button role="tab" data-tab="time" aria-selected="false">Time</button>
     <button role="tab" data-tab="calendar" aria-selected="false">Calendar</button>
+    <button role="tab" data-tab="statements" aria-selected="false">Statements</button>
     <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
     <button role="tab" data-tab="mileage" aria-selected="false">Mileage</button>
     <button role="tab" data-tab="settings" aria-selected="false">Settings and backup</button>
@@ -184,10 +186,12 @@ details[open] summary{margin-bottom:10px}
           <option value="income">Income</option>
           <option value="expense">Expense</option>
           <option value="equity">Owner / non-deductible</option>
+          <option value="transfer">Transfer between accounts</option>
         </select></div>
       <div class="f w4"><label for="txCat">Category</label><select id="txCat"></select></div>
       <div class="f w2"><label for="txAmt">Amount ($)</label><input id="txAmt" inputmode="decimal" placeholder="0.00" required></div>
-      <div class="f w2"><label for="txAcct">Paid via</label><input id="txAcct" list="acctList" placeholder="Checking"><datalist id="acctList"></datalist></div>
+      <div class="f w2"><label for="txAcct" id="txAcctLabel">Paid via</label><input id="txAcct" list="acctList" placeholder="Checking"><datalist id="acctList"></datalist></div>
+      <div class="f w2" id="txAcct2W" hidden><label for="txAcct2">To account</label><input id="txAcct2" list="acctList" placeholder="Credit card"></div>
       <div class="f w4"><label for="txParty" id="txPartyLabel">Client / payer</label><input id="txParty" list="partyList"><datalist id="partyList"></datalist></div>
       <div class="f w4"><label for="txMemo">Description (business purpose)</label><input id="txMemo"></div>
       <div class="f w2"><label for="txTag">Project / tag</label><input id="txTag" list="tagList"><datalist id="tagList"></datalist></div>
@@ -206,7 +210,7 @@ details[open] summary{margin-bottom:10px}
     <div id="recDue" class="notice info" hidden></div>
     <div class="filters noprint">
       <div><label for="fSearch">Search</label><input id="fSearch" type="search" placeholder="Payee, description, ref, tag"></div>
-      <div><label for="fType">Type</label><select id="fType"><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="equity">Owner / non-deductible</option></select></div>
+      <div><label for="fType">Type</label><select id="fType"><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="equity">Owner / non-deductible</option><option value="transfer">Transfers</option></select></div>
       <div><label for="fCat">Category</label><select id="fCat"></select></div>
       <div><label for="fTag">Project / tag</label><select id="fTag"></select></div>
       <div><label for="fAcct">Paid via</label><select id="fAcct"></select></div>
@@ -382,6 +386,44 @@ details[open] summary{margin-bottom:10px}
     <textarea id="icsOut" class="code" readonly hidden aria-label="Calendar file" style="margin-top:10px"></textarea>
   </section>
 
+  <!-- STATEMENTS -->
+  <section id="tab-statements" role="tabpanel" hidden>
+    <h2>Profit and loss</h2>
+    <div class="filters noprint">
+      <div><label for="plPreset">Period</label><select id="plPreset"><option value="ytd">This year to date</option><option value="thisMonth">This month</option><option value="lastMonth">Last month</option><option value="thisQuarter">This quarter to date</option><option value="lastQuarter">Last quarter</option><option value="lastYear">Last year</option><option value="taxYear">Tax year selected at the top</option><option value="custom">Custom dates</option></select></div>
+      <div id="plCustom" hidden style="display:flex;gap:8px;flex:2 1 260px"><div style="flex:1"><label for="plFrom">From</label><input type="date" id="plFrom"></div><div style="flex:1"><label for="plTo">To</label><input type="date" id="plTo"></div></div>
+      <div><label for="plGroup">Rows</label><select id="plGroup"><option value="cat">By category</option><option value="line">By Schedule C line</option></select></div>
+      <div><label for="plColsMode">Columns</label><select id="plColsMode"><option value="total">Total for the period</option><option value="month">By month</option><option value="quarter">By quarter</option></select></div>
+      <div><label for="plComp">Compare with</label><select id="plComp"><option value="none">Nothing</option><option value="prior">The previous period</option><option value="yoy">Same dates last year</option></select></div>
+    </div>
+    <div class="sheet doc" id="plOut"></div>
+    <div class="row noprint" style="margin-top:8px"><button class="btn primary" type="button" id="plPrint">Print, download or export</button><span class="hint">Comparison applies when showing a single total column.</span></div>
+
+    <h2>Balance sheet</h2>
+    <div class="filters noprint">
+      <div><label for="bsPreset">As of</label><select id="bsPreset"><option value="today">Today</option><option value="lastMonthEnd">End of last month</option><option value="lastQuarterEnd">End of last quarter</option><option value="lastYearEnd">End of last year</option><option value="taxYearEnd">End of the tax year selected at the top</option><option value="custom">Custom date</option></select></div>
+      <div id="bsCustom" hidden><label for="bsDate">Date</label><input type="date" id="bsDate"></div>
+      <div><label for="bsComp">Compare with</label><select id="bsComp"><option value="none">Nothing</option><option value="priorYearEnd">End of the prior year</option><option value="priorMonthEnd">End of the prior month</option></select></div>
+    </div>
+    <div class="sheet doc" id="bsOut"></div>
+    <div class="row noprint" style="margin-top:8px"><button class="btn primary" type="button" id="bsPrint">Print, download or export</button></div>
+
+    <h2>Accounts and opening balances</h2>
+    <p class="hint">The balance sheet needs to know what each "Paid via" name is. Names must match the ledger exactly. For a new LLC, opening balances are usually zero: record the money you put in as an Owner contribution instead. For a credit card or loan, the opening balance is the amount owed.</p>
+    <div class="grid2">
+      <div><label for="acStart">Books start on</label><input type="date" id="acStart" class="mut"></div>
+      <div><label for="acDefault">Account for entries with no "Paid via"</label><select id="acDefault" class="mut"></select></div>
+    </div>
+    <div class="notice" id="acWarn" hidden></div>
+    <div class="tablewrap" style="margin-top:10px"><table id="acTable"><thead><tr><th>Account</th><th>Type</th><th class="num">Opening balance ($)</th><th class="num">Entries</th><th></th></tr></thead><tbody></tbody></table></div>
+    <form class="entry" id="acForm" autocomplete="off" style="margin-top:10px">
+      <div class="f w4"><label for="acName">New account name</label><input id="acName" placeholder="Checking"></div>
+      <div class="f w4"><label for="acType">Type</label><select id="acType"><option value="bank">Bank or cash</option><option value="card">Credit card</option><option value="loan">Loan or other liability</option><option value="asset">Other asset</option></select></div>
+      <div class="f w4"><label for="acOpen">Opening balance ($)</label><input id="acOpen" inputmode="decimal" placeholder="0.00"></div>
+      <div class="actions"><button class="btn primary" type="submit">Add account</button><span class="hint">When you pay a credit card from checking, record it on the Ledger as a Transfer between accounts, not as an expense.</span><span class="hint neg" id="acErr" role="alert"></span></div>
+    </form>
+  </section>
+
   <!-- REPORTS -->
   <section id="tab-reports" role="tabpanel" hidden>
     <div class="tiles" id="tiles"></div>
@@ -545,12 +587,12 @@ var LINES = {
 };
 var TYPES=['income','expense','equity'];
 var CATS={}, CAT_INDEX={};
-var TYPE_LABEL = {income:'Income', expense:'Expense', equity:'Owner'};
+var TYPE_LABEL = {income:'Income', expense:'Expense', equity:'Owner', transfer:'Transfer'};
 var RCPT_MAX=350*1024, STORE_WARN=4*1024*1024;
 
 /* ---------- State ---------- */
 function blank(){
-  return {llcBooks:1, settings:{name:'', email:'', address:'', reservePct:'', mileRate:'', mealsPct:50, necThreshold:2000, feeThreshold:250000, invPrefix:'INV-', invNext:1001, invTerms:30, invFooter:'', customCats:[], hiddenCats:[], estTargets:{}, timeRound:6, formationDate:'', remindDays:14, popupOnOpen:true, calOff:[], calSnooze:'', calStart:today(), retDay:1, retFor:'this', lastBackup:''}, transactions:[], mileage:[], clients:[], invoices:[], receipts:{}, recurring:[], time:[], timer:null, reminders:[], calDone:{}};
+  return {llcBooks:1, settings:{name:'', email:'', address:'', reservePct:'', mileRate:'', mealsPct:50, necThreshold:2000, feeThreshold:250000, invPrefix:'INV-', invNext:1001, invTerms:30, invFooter:'', customCats:[], hiddenCats:[], estTargets:{}, timeRound:6, formationDate:'', remindDays:14, popupOnOpen:true, calOff:[], calSnooze:'', calStart:today(), retDay:1, retFor:'this', lastBackup:'', booksStart:'', defaultAcct:''}, transactions:[], mileage:[], clients:[], invoices:[], receipts:{}, recurring:[], time:[], timer:null, reminders:[], calDone:{}, accounts:[]};
 }
 var data = blank();
 var note = null, relay = null, locked = false, lastText = null, standalone = false, foreignText = null;
@@ -559,7 +601,8 @@ var editRcpt = null; /* receipt id attached to the entry being edited */
 var $ = function(id){ return document.getElementById(id); };
 
 function buildCats(){
-  CATS={income:[],expense:[],equity:[]}; CAT_INDEX={};
+  CATS={income:[],expense:[],equity:[],transfer:[]}; CAT_INDEX={};
+  CATS.transfer.push(CAT_INDEX.transfer={id:'transfer',label:'Transfer between accounts',type:'transfer',hint:'Money moved between your own accounts, such as paying the credit card from checking. Not income or an expense.'});
   TYPES.forEach(function(t){ BUILTIN[t].forEach(function(c){ var o={id:c.id,label:c.label,line:c.line,sign:c.sign,hint:c.hint,type:t}; CATS[t].push(o); CAT_INDEX[o.id]=o; }); });
   (data.settings.customCats||[]).forEach(function(c){
     if(!c||!c.id||CAT_INDEX[c.id]||TYPES.indexOf(c.type)<0) return;
@@ -619,7 +662,7 @@ function normalize(obj){
   if(obj.receipts&&typeof obj.receipts==='object'){ Object.keys(obj.receipts).forEach(function(id){ var r=obj.receipts[id]; if(r&&typeof r.data==='string'&&/^data:(image\/(jpeg|png|webp|gif)|application\/pdf);base64,/.test(r.data)) d.receipts[id]={name:str(r.name)||'receipt', data:r.data, bytes:+r.bytes||r.data.length, added:str(r.added)}; }); }
   if(Array.isArray(obj.transactions)) d.transactions=obj.transactions.filter(function(t){ return t&&isDate(str(t.date).slice(0,10))&&t.cat&&isFinite(t.cents); })
     .map(function(t){ ensureCat(str(t.cat),t.type); var o={id:t.id||uid(), date:str(t.date).slice(0,10), cat:str(t.cat), type:CAT_INDEX[t.cat].type, cents:Math.abs(Math.round(t.cents)), party:str(t.party), memo:str(t.memo), ref:str(t.ref), acct:str(t.acct), tag:str(t.tag)};
-      if(t.receiptId&&d.receipts[t.receiptId]) o.receiptId=t.receiptId; if(t.invoiceId) o.invoiceId=str(t.invoiceId); if(t.rec) o.rec=true; return o; });
+      if(t.receiptId&&d.receipts[t.receiptId]) o.receiptId=t.receiptId; if(t.invoiceId) o.invoiceId=str(t.invoiceId); if(t.rec) o.rec=true; if(t.acct2) o.acct2=str(t.acct2); return o; });
   if(Array.isArray(obj.mileage)) d.mileage=obj.mileage.filter(function(m){ return m&&isDate(str(m.date).slice(0,10))&&isFinite(m.miles); })
     .map(function(m){ return {id:m.id||uid(), date:str(m.date).slice(0,10), miles:+m.miles, dest:str(m.dest), purpose:str(m.purpose)}; });
   if(Array.isArray(obj.clients)) d.clients=obj.clients.filter(function(c){ return c&&c.name; })
@@ -629,7 +672,7 @@ function normalize(obj){
       status:['draft','sent','paid','void'].indexOf(i.status)>=0?i.status:'draft', paidDate:isDate(i.paidDate)?i.paidDate:'', txId:str(i.txId),
       items:(Array.isArray(i.items)?i.items:[]).map(function(x){ return {desc:str(x.desc), qty:isFinite(+x.qty)?+x.qty:1, rate:Math.round(+x.rate)||0}; })}; });
   if(Array.isArray(obj.recurring)) d.recurring=obj.recurring.filter(function(r){ return r&&r.cat&&isFinite(r.cents)&&isDate(r.next)&&{monthly:1,quarterly:1,yearly:1}[r.freq]; })
-    .map(function(r){ ensureCat(str(r.cat),r.type); return {id:r.id||uid(), cat:str(r.cat), type:CAT_INDEX[r.cat].type, cents:Math.abs(Math.round(r.cents)), party:str(r.party), memo:str(r.memo), tag:str(r.tag), acct:str(r.acct), freq:r.freq, day:Math.min(31,Math.max(1,parseInt(r.day,10)||+r.next.slice(8,10))), next:r.next, active:r.active!==false}; });
+    .map(function(r){ ensureCat(str(r.cat),r.type); return {id:r.id||uid(), cat:str(r.cat), type:CAT_INDEX[r.cat].type, cents:Math.abs(Math.round(r.cents)), party:str(r.party), memo:str(r.memo), tag:str(r.tag), acct:str(r.acct), acct2:str(r.acct2), freq:r.freq, day:Math.min(31,Math.max(1,parseInt(r.day,10)||+r.next.slice(8,10))), next:r.next, active:r.active!==false}; });
   if(Array.isArray(obj.time)) d.time=obj.time.filter(function(e){ return e&&isDate(str(e.date).slice(0,10))&&isFinite(+e.hours)&&+e.hours>0; })
     .map(function(e){ return {id:e.id||uid(), date:str(e.date).slice(0,10), clientId:str(e.clientId), clientName:str(e.clientName), hours:Math.round(+e.hours*100)/100, desc:str(e.desc), tag:str(e.tag), rate:(isFinite(+e.rate)&&+e.rate>0)?Math.round(+e.rate):0, billable:e.billable!==false, invoiceId:str(e.invoiceId)}; });
   var invIds={}; d.invoices.forEach(function(i){ invIds[i.id]=1; }); d.time.forEach(function(e){ if(e.invoiceId&&!invIds[e.invoiceId]) e.invoiceId=''; });
@@ -639,6 +682,7 @@ function normalize(obj){
     .map(function(r){ return {id:r.id||uid(), title:str(r.title), date:r.date, freq:r.freq, notes:str(r.notes), added:isDate(r.added)?r.added:r.date}; });
   if(obj.calDone&&typeof obj.calDone==='object'&&!Array.isArray(obj.calDone)){ var cutD=addDays(today(),-800); Object.keys(obj.calDone).forEach(function(k){ var dt=k.split('|')[1]; if(isDate(dt)&&dt>=cutD&&isDate(obj.calDone[k])) d.calDone[k]=obj.calDone[k]; }); }
   if(!(obj.settings&&isDate(obj.settings.calStart))){ var e0=''; d.transactions.concat(d.time,d.invoices,d.mileage).forEach(function(x){ if(!e0||x.date<e0) e0=x.date; }); d.settings.calStart=e0||today(); }
+  if(Array.isArray(obj.accounts)){ var seenA={}; d.accounts=obj.accounts.filter(function(a){ return a&&a.name&&!seenA[a.name]&&(seenA[a.name]=1); }).map(function(a){ return {id:a.id||uid(), name:str(a.name), type:ACCT_TYPES[a.type]?a.type:'bank', opening:isFinite(+a.opening)?Math.round(+a.opening):0}; }); }
   /* drop receipts nothing points to */
   var used={}; d.transactions.forEach(function(t){ if(t.receiptId) used[t.receiptId]=1; });
   Object.keys(d.receipts).forEach(function(id){ if(!used[id]) delete d.receipts[id]; });
@@ -653,13 +697,14 @@ function invOverdue(inv){ return inv.status==='sent'&&inv.due<today(); }
 function storeBytes(){ var n=0; Object.keys(data.receipts).forEach(function(id){ n+=data.receipts[id].data.length; }); return n; }
 
 /* ---------- Calculations ---------- */
-function signed(t){ var c=CAT_INDEX[t.cat]; if(c.type==='income') return t.cat==='returns'?-t.cents:t.cents; if(c.type==='expense') return -t.cents; return c.sign*t.cents; }
+function signed(t){ var c=CAT_INDEX[t.cat]; if(c.type==='transfer') return 0; if(c.type==='income') return t.cat==='returns'?-t.cents:t.cents; if(c.type==='expense') return -t.cents; return c.sign*t.cents; }
 function summarize(y){
   var r={y:y, cats:{}, count:{}, gross:0, returns:0, otherInc:0, expenses:0, mealsFull:0, noRcpt:0, q:[0,1,2,3].map(function(){return {inc:0,exp:0,draw:0,est:0};}), payers:{}, states:{}, contractors:{}, tags:{}, eq:{}, miles:0};
   var stateOf={}; data.clients.forEach(function(c){ stateOf[c.name.toLowerCase()]=(c.state||'').toUpperCase(); });
   data.transactions.forEach(function(t){
     if(yearOf(t.date)!==y) return;
     var c=CAT_INDEX[t.cat], q=r.q[quarterOf(t.date)];
+    if(c.type==='transfer') return;
     r.cats[t.cat]=(r.cats[t.cat]||0)+t.cents; r.count[t.cat]=(r.count[t.cat]||0)+1;
     var tg=t.tag?(r.tags[t.tag]=r.tags[t.tag]||{inc:0,exp:0}):null;
     if(c.type==='income'){
@@ -706,7 +751,8 @@ function fillCats(sel,type,withAll,keep){
 }
 function updateEntryLabels(){
   var t=$('txType').value;
-  $('txPartyLabel').textContent=t==='income'?'Client / payer':(t==='expense'?'Vendor / payee':'Paid to / from');
+  var tr=t==='transfer'; $('txPartyLabel').textContent=t==='income'?'Client / payer':(t==='expense'?'Vendor / payee':'Paid to / from');
+  $('txCat').parentNode.hidden=tr; $('txParty').parentNode.hidden=tr; $('txAcct2W').hidden=!tr; $('txAcctLabel').textContent=tr?'From account':'Paid via';
   var c=CAT_INDEX[$('txCat').value]; $('catHint').textContent=(c&&c.hint)||'';
 }
 function opts(list){ return list.map(function(p){return '<option value="'+esc(p)+'">';}).join(''); }
@@ -720,29 +766,30 @@ function renderLedger(){
     if(fc&&t.cat!==fc) return false;
     if(ftag&&t.tag!==ftag) return false;
     if(nr&&(c.type!=='expense'||t.receiptId)) return false;
-    if(fa&&t.acct!==fa) return false;
+    if(fa&&effAcct(t)!==fa&&t.acct2!==fa) return false;
     if(ur&&t.rec) return false;
     if(q&&(t.party+' '+t.memo+' '+t.ref+' '+t.tag+' '+c.label).toLowerCase().indexOf(q)<0) return false;
     return true;
   }).sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:0); });
   var total=0, html='';
   rows.forEach(function(t){
-    var c=CAT_INDEX[t.cat], s=signed(t); total+=s;
-    html+='<tr><td><input type="checkbox" class="mut" data-rec="'+esc(t.id)+'" aria-label="Reconciled"'+(t.rec?' checked':'')+'></td><td class="nowrap">'+esc(t.date)+'</td><td>'+esc(c.label)+' <span class="tag">'+TYPE_LABEL[c.type]+'</span></td><td>'+esc(t.party)+'</td><td>'+esc(t.memo)+'</td><td>'+(t.tag?'<span class="tag">'+esc(t.tag)+'</span>':'')+'</td><td>'+esc(t.ref)+'</td>'+
-      '<td class="num '+(s<0?'neg':'pos')+'">'+money(s)+'</td>'+
+    var c=CAT_INDEX[t.cat], tr=c.type==='transfer', s=fa?acctEffect(t,fa):signed(t); total+=s;
+    html+='<tr><td><input type="checkbox" class="mut" data-rec="'+esc(t.id)+'" aria-label="Reconciled"'+(t.rec?' checked':'')+'></td><td class="nowrap">'+esc(t.date)+'</td><td>'+esc(c.label)+' <span class="tag">'+TYPE_LABEL[c.type]+'</span></td><td>'+(tr?esc(t.acct)+' &rarr; '+esc(t.acct2):esc(t.party))+'</td><td>'+esc(t.memo)+'</td><td>'+(t.tag?'<span class="tag">'+esc(t.tag)+'</span>':'')+'</td><td>'+esc(t.ref)+'</td>'+
+      '<td class="num '+(tr&&!fa?'':(s<0?'neg':'pos'))+'">'+(tr&&!fa?money(t.cents):money(s))+'</td>'+
       '<td class="acts noprint">'+(t.receiptId?'<button class="btn small" data-rcpt="'+esc(t.receiptId)+'">Receipt</button> ':'')+'<button class="btn small mut" data-edit="'+esc(t.id)+'">Edit</button> <button class="btn small danger mut" data-del="'+esc(t.id)+'">Delete</button></td></tr>';
   });
   var filtered=q||ft||fc||ftag||nr||fa||ur;
   $('txTable').tBodies[0].innerHTML=html||'<tr><td colspan="9" class="empty">No entries for '+year+(filtered?' match these filters':' yet. Add your first one above')+'.</td></tr>';
   $('txTable').tFoot.innerHTML=rows.length?'<tr><td colspan="7">'+rows.length+' entr'+(rows.length===1?'y':'ies')+' shown, net cash effect</td><td class="num">'+money(total)+'</td><td class="noprint"></td></tr>':'';
   var parties={}, accts={}, tags={};
-  data.transactions.forEach(function(t){ if(t.party) parties[t.party]=1; if(t.acct) accts[t.acct]=1; if(t.tag) tags[t.tag]=1; });
+  data.transactions.forEach(function(t){ if(t.party) parties[t.party]=1; if(t.acct) accts[t.acct]=1; if(t.acct2) accts[t.acct2]=1; if(t.tag) tags[t.tag]=1; });
   data.clients.forEach(function(c){ parties[c.name]=1; }); data.invoices.forEach(function(i){ if(i.tag) tags[i.tag]=1; });
   $('partyList').innerHTML=opts(Object.keys(parties).sort()); $('acctList').innerHTML=opts(Object.keys(accts).sort());
   var tl=Object.keys(tags).sort(); $('tagList').innerHTML=opts(tl);
-  var al=Object.keys(accts).sort(); $('fAcct').innerHTML='<option value="">All accounts</option>'+al.map(function(t){return '<option'+(t===fa?' selected':'')+'>'+esc(t)+'</option>';}).join('');
-  var rb=0, rn=0; data.transactions.forEach(function(t){ if(t.rec&&(!fa||t.acct===fa)){ rb+=signed(t); rn++; } });
-  $('recBal').textContent=rn?('Reconciled balance for '+(fa||'all accounts')+', all years: '+money(rb)+' across '+rn+' ticked entr'+(rn===1?'y':'ies')+'. Once every entry on a statement is ticked, compare this with the statement\'s ending balance; pick an account under "Paid via" to check one account at a time.'):'Tick "Rec." on each entry as you match it to a bank or card statement. The reconciled balance will appear here.';
+  data.accounts.forEach(function(a){ accts[a.name]=1; }); var al=Object.keys(accts).sort(); $('fAcct').innerHTML='<option value="">All accounts</option>'+al.map(function(t){return '<option'+(t===fa?' selected':'')+'>'+esc(t)+'</option>';}).join('');
+  var rb=0, rn=0; data.transactions.forEach(function(t){ if(t.rec&&(!fa||effAcct(t)===fa||t.acct2===fa)){ rb+=fa?acctEffect(t,fa):signed(t); rn++; } });
+  if(fa){ var ac0=acctCfg(fa), op0=(ac0&&ac0.opening)||0; rb=isLiab(fa)?op0-rb:op0+rb; }
+  $('recBal').textContent=rn?('Reconciled balance for '+(fa||'all accounts')+(fa&&isLiab(fa)?' (amount owed)':'')+(fa?', including its opening balance: ':', all years: ')+money(rb)+' across '+rn+' ticked entr'+(rn===1?'y':'ies')+'. Once every entry on a statement is ticked, compare this with the statement\'s ending balance; pick an account under "Paid via" to check one account at a time.'):'Tick "Rec." on each entry as you match it to a bank or card statement. The reconciled balance will appear here.';
   renderRecurring();
   var ps=$('fTag').value; $('fTag').innerHTML='<option value="">All tags</option>'+tl.map(function(t){return '<option'+(t===ps?' selected':'')+'>'+esc(t)+'</option>';}).join('');
 }
@@ -852,7 +899,7 @@ function render(){
   $('bizName').textContent=data.settings.name||'LLC Books';
   var ys=years(), sel=$('year'); sel.innerHTML=ys.map(function(y){return '<option'+(y===year?' selected':'')+'>'+y+'</option>';}).join('');
   $('locked').hidden=!locked;
-  renderLedger(); renderInvoices(); renderTime(); renderReports(); renderMileage(); renderSettings(); renderCalendar(); renderHome();
+  renderLedger(); renderInvoices(); renderTime(); renderReports(); renderMileage(); renderSettings(); renderCalendar(); renderHome(); renderStatements();
   Array.prototype.forEach.call(document.querySelectorAll('#app form input,#app form select,#app form textarea,#app form button,#app .set,#app .mut,#impBtn,#impBox,#impFile'),function(el){ el.disabled=locked; });
   syncRateField();
 }
@@ -932,7 +979,7 @@ function showEditRcpt(){
   var box=$('txRcpt'); if(editRcpt&&data.receipts[editRcpt]){ box.hidden=false; box.innerHTML='Attached: '+esc(data.receipts[editRcpt].name)+' <button class="btn small" type="button" data-rcpt="'+esc(editRcpt)+'">View</button> <button class="btn small danger" type="button" id="rcptRemove">Remove</button> Choosing a new file replaces it.'; } else { box.hidden=true; box.innerHTML=''; }
 }
 function resetForm(){
-  $('txId').value=''; $('txAmt').value=''; $('txParty').value=''; $('txMemo').value=''; $('txRef').value=''; $('txTag').value=''; $('txFile').value=''; $('txRepeat').value=''; editRcpt=null; showEditRcpt();
+  $('txId').value=''; $('txAmt').value=''; $('txParty').value=''; $('txMemo').value=''; $('txRef').value=''; $('txTag').value=''; $('txFile').value=''; $('txRepeat').value=''; $('txAcct2').value=''; editRcpt=null; showEditRcpt();
   fillCats($('txCat'),$('txType').value,false); fillCats($('fCat'),null,true);
   $('txSave').textContent='Add entry'; $('txCancel').hidden=true; $('txErr').textContent=''; updateEntryLabels();
 }
@@ -946,10 +993,12 @@ $('txForm').addEventListener('submit',function(e){
   e.preventDefault(); if(locked) return;
   var cents=toCents($('txAmt').value), date=$('txDate').value, cat=$('txCat').value;
   if(!isDate(date)){ $('txErr').textContent='Enter a valid date.'; return; }
+  if($('txType').value==='transfer'){ cat='transfer'; var fa1=$('txAcct').value.trim(), ta1=$('txAcct2').value.trim(); if(!fa1||!ta1){ $('txErr').textContent='Enter both the account the money came from and the account it went to.'; return; } if(fa1===ta1){ $('txErr').textContent='The two accounts must be different.'; return; } }
   if(!CAT_INDEX[cat]){ $('txErr').textContent='Choose a category.'; return; }
   if(isNaN(cents)||cents<=0){ $('txErr').textContent='Enter a positive amount, for example 1250.00. The type sets whether it is money in or out.'; return; }
   var id=$('txId').value||uid(), old=data.transactions.find(function(x){return x.id===id;});
   var t={id:id, date:date, cat:cat, type:CAT_INDEX[cat].type, cents:cents, party:$('txParty').value.trim(), memo:$('txMemo').value.trim(), ref:$('txRef').value.trim(), acct:$('txAcct').value.trim(), tag:$('txTag').value.trim()};
+  if(cat==='transfer'){ t.acct2=$('txAcct2').value.trim(); t.party=''; }
   if(old&&old.invoiceId) t.invoiceId=old.invoiceId;
   if(old&&old.rec) t.rec=true;
   var finish=function(rcptId){
@@ -957,7 +1006,7 @@ $('txForm').addEventListener('submit',function(e){
     if(old&&old.receiptId&&old.receiptId!==rcptId) delete data.receipts[old.receiptId];
     var i=data.transactions.findIndex(function(x){return x.id===id;});
     if(i>=0) data.transactions[i]=t; else data.transactions.push(t);
-    var fq=$('txRepeat').value; if(fq&&!old){ var day=+date.slice(8,10); data.recurring.push({id:uid(),cat:t.cat,type:t.type,cents:t.cents,party:t.party,memo:t.memo,tag:t.tag,acct:t.acct,freq:fq,day:day,next:stepDate(date,FREQ[fq],day),active:true}); }
+    var fq=$('txRepeat').value; if(fq&&!old){ var day=+date.slice(8,10); data.recurring.push({id:uid(),cat:t.cat,type:t.type,cents:t.cents,party:t.party,memo:t.memo,tag:t.tag,acct:t.acct,acct2:t.acct2||'',freq:fq,day:day,next:stepDate(date,FREQ[fq],day),active:true}); }
     year=yearOf(date); resetForm(); commit(); $('txAmt').focus();
   };
   var f=$('txFile').files&&$('txFile').files[0];
@@ -978,7 +1027,7 @@ $('txTable').addEventListener('click',function(e){
     var t=data.transactions.find(function(x){return x.id===b.dataset.edit;}); if(!t) return;
     var c=CAT_INDEX[t.cat];
     $('txId').value=t.id; $('txDate').value=t.date; $('txType').value=c.type; fillCats($('txCat'),c.type,false,t.cat);
-    $('txAmt').value=(t.cents/100).toFixed(2); $('txParty').value=t.party; $('txMemo').value=t.memo; $('txRef').value=t.ref; $('txAcct').value=t.acct; $('txTag').value=t.tag; $('txFile').value='';
+    $('txAmt').value=(t.cents/100).toFixed(2); $('txParty').value=t.party; $('txMemo').value=t.memo; $('txRef').value=t.ref; $('txAcct').value=t.acct; $('txAcct2').value=t.acct2||''; $('txTag').value=t.tag; $('txFile').value='';
     editRcpt=t.receiptId||null; showEditRcpt();
     $('txSave').textContent='Save changes'; $('txCancel').hidden=false; updateEntryLabels(); $('txDate').focus(); window.scrollTo(0,0);
   } else if(b.dataset.del){
@@ -1168,7 +1217,7 @@ function csv(){
   var lines=['Date,Type,Category,Schedule C line,Payee or payer,Description,Tag,Reference,Paid via,Receipt attached,Reconciled,Amount,Signed amount'];
   data.transactions.filter(function(t){return yearOf(t.date)===year;}).sort(function(a,b){return a.date<b.date?-1:1;}).forEach(function(t){
     var c=CAT_INDEX[t.cat];
-    lines.push([t.date,TYPE_LABEL[c.type],q(c.label),c.line||'',q(t.party),q(t.memo),q(t.tag),q(t.ref),q(t.acct),t.receiptId?'yes':'no',t.rec?'yes':'no',(t.cents/100).toFixed(2),(signed(t)/100).toFixed(2)].join(','));
+    lines.push([t.date,TYPE_LABEL[c.type],q(c.label),c.line||'',q(t.party),q(t.memo),q(t.tag),q(t.ref),q(t.acct+(t.acct2?' -> '+t.acct2:'')),t.receiptId?'yes':'no',t.rec?'yes':'no',(t.cents/100).toFixed(2),(signed(t)/100).toFixed(2)].join(','));
   });
   return lines.join('\r\n');
 }
@@ -1226,7 +1275,7 @@ function renderRecurring(){
 }
 $('recDue').addEventListener('click',function(e){
   if(e.target.id!=='recPost'||locked) return;
-  dueRecurring().forEach(function(x){ var r=x.r; data.transactions.push({id:uid(),date:x.date,cat:r.cat,type:r.type,cents:r.cents,party:r.party,memo:r.memo,ref:'',acct:r.acct,tag:r.tag}); r.next=stepDate(x.date,FREQ[r.freq],r.day); });
+  dueRecurring().forEach(function(x){ var r=x.r; data.transactions.push({id:uid(),date:x.date,cat:r.cat,type:r.type,cents:r.cents,party:r.party,memo:r.memo,ref:'',acct:r.acct,acct2:r.acct2||'',tag:r.tag}); r.next=stepDate(x.date,FREQ[r.freq],r.day); });
   commit();
 });
 $('recTable').addEventListener('click',function(e){
@@ -1347,7 +1396,7 @@ function pkgBody(withImgs){
   var mi=data.mileage.filter(function(m){return yearOf(m.date)===y;}).sort(function(a,b){return a.date<b.date?-1:1;});
   var h='<h1>'+esc(s.name||'LLC Books')+': year-end package for '+y+'</h1><p>Prepared '+today()+' from the owner\'s LLC Books ledger. Cash basis. These are the owner\'s records, not reviewed figures; Schedule C line numbers should be checked against the current form.</p>';
   h+='<h2>Summary</h2><table><tbody><tr><td>Gross receipts less returns</td><td class="num">'+money(r.gross-r.returns)+'</td></tr><tr><td>Other income</td><td class="num">'+money(r.otherInc)+'</td></tr><tr><td>Deductible expenses (after meals limit'+(r.mileDeduction?' and standard mileage':'')+')</td><td class="num">'+money(r.deductible)+'</td></tr><tr><td><strong>Net profit before home office deduction</strong></td><td class="num"><strong>'+money(r.net)+'</strong></td></tr><tr><td>Business miles logged</td><td class="num">'+r.miles.toFixed(1)+'</td></tr><tr><td>Expenses without a receipt on file</td><td class="num">'+r.noRcpt+'</td></tr></tbody></table>';
-  h+='<h2>Profit and loss by Schedule C line</h2>'+T('plTable')+'<h2>By calendar quarter</h2>'+T('qTable')+'<h2>Estimated tax payments</h2>'+T('etTable')+'<h2>Owner account</h2>'+T('eqTable')+'<h2>Income by payer</h2>'+T('payerTable')+'<h2>Income by client location</h2>'+T('stateTable')+'<h2>Contract labor by payee (possible Forms 1099-NEC)</h2>'+T('contractorTable')+'<h2>By project / tag</h2>'+T('tagTable')+'<h2>Time by client</h2>'+T('tmRepTable')+($('retWrap').hidden?'':'<h2>Retainer clients by month</h2>'+T('retTable'))+'<h2>Unpaid invoices as of '+today()+'</h2>'+T('arTable');
+  h+='<h2>Profit and loss by Schedule C line</h2>'+T('plTable')+'<h2>By calendar quarter</h2>'+T('qTable')+'<h2>Estimated tax payments</h2>'+T('etTable')+'<h2>Owner account</h2>'+T('eqTable')+'<h2>Balance sheet as of '+y+'-12-31</h2><div class="pk-bs">'+bsHtml({list:[bsData(y+'-12-31')]})+'</div>'+'<h2>Income by payer</h2>'+T('payerTable')+'<h2>Income by client location</h2>'+T('stateTable')+'<h2>Contract labor by payee (possible Forms 1099-NEC)</h2>'+T('contractorTable')+'<h2>By project / tag</h2>'+T('tagTable')+'<h2>Time by client</h2>'+T('tmRepTable')+($('retWrap').hidden?'':'<h2>Retainer clients by month</h2>'+T('retTable'))+'<h2>Unpaid invoices as of '+today()+'</h2>'+T('arTable');
   h+='<h2>Mileage log</h2><table><thead><tr><th>Date</th><th>From / to</th><th>Purpose</th><th class="num">Miles</th></tr></thead><tbody>'+(mi.length?mi.map(function(m){ return '<tr><td>'+esc(m.date)+'</td><td>'+esc(m.dest)+'</td><td>'+esc(m.purpose)+'</td><td class="num">'+m.miles.toFixed(1)+'</td></tr>'; }).join('')+'<tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>'+r.miles.toFixed(1)+'</strong></td></tr>':'<tr><td colspan="4" class="empty">No trips logged.</td></tr>')+'</tbody></table>';
   h+='<h2>All ledger entries</h2><table><thead><tr><th>Date</th><th>Category</th><th>Line</th><th>Payee / payer</th><th>Description</th><th>Tag</th><th>Ref</th><th>Via</th><th>Rcpt</th><th>Rec.</th><th class="num">Amount</th></tr></thead><tbody>'+(tx.length?tx.map(function(t){ var c=CAT_INDEX[t.cat]; return '<tr><td style="white-space:nowrap">'+esc(t.date)+'</td><td>'+esc(c.label)+'</td><td>'+esc(c.line||'')+'</td><td>'+esc(t.party)+'</td><td>'+esc(t.memo)+'</td><td>'+esc(t.tag)+'</td><td>'+esc(t.ref)+'</td><td>'+esc(t.acct)+'</td><td>'+(t.receiptId?'yes':'')+'</td><td>'+(t.rec?'yes':'')+'</td><td class="num">'+money(signed(t))+'</td></tr>'; }).join(''):'<tr><td colspan="11" class="empty">No entries.</td></tr>')+'</tbody></table>';
   if(withImgs){
@@ -1357,7 +1406,7 @@ function pkgBody(withImgs){
   }
   return h;
 }
-function pkgFile(withImgs){ return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Year-end package '+year+'</title><style>body{margin:0;background:#fff;color:#111;font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}main{max-width:1000px;margin:0 auto;padding:32px 24px}h1{font-size:20px}h2{font-size:14px;margin:26px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}th{font-size:10px;text-transform:uppercase;letter-spacing:.04em}.num{text-align:right;white-space:nowrap}.tag{border:1px solid #999;border-radius:9px;padding:0 6px;font-size:10px}.empty,.hint{color:#666}tfoot td{font-weight:700}@media print{main{padding:0}}</style></head><body><main>'+pkgBody(withImgs)+'</main></body></html>'; }
+function pkgFile(withImgs){ return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Year-end package '+year+'</title><style>body{margin:0;background:#fff;color:#111;font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}main{max-width:1000px;margin:0 auto;padding:32px 24px}h1{font-size:20px}h2{font-size:14px;margin:26px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}th{font-size:10px;text-transform:uppercase;letter-spacing:.04em}.num{text-align:right;white-space:nowrap}.tag{border:1px solid #999;border-radius:9px;padding:0 6px;font-size:10px}.empty,.hint{color:#666}tfoot td{font-weight:700}@media print{main{padding:0}}'+STMT_CSS+'</style></head><body><main>'+pkgBody(withImgs)+'</main></body></html>'; }
 function viewPackage(){
   openOverlay('<div class="bar noprint"><button class="btn primary" type="button" id="pkPrint">Print / save as PDF</button><button class="btn" type="button" id="pkDl">Download as a file</button><label class="inline"><input type="checkbox" id="pkImgs"> Include receipt images</label><span class="spacer"></span><button class="btn" data-close type="button">Close</button></div><p class="hint noprint">One file for your CPA covering '+year+'. If printing does nothing inside Standard Notes, download the file and open it in your browser. With receipt images the file can be several megabytes.</p><div class="sheet doc" id="pkSheet"></div>');
   var draw=function(){ $('pkSheet').innerHTML=pkgBody($('pkImgs').checked); }; draw();
@@ -1517,6 +1566,216 @@ function timeCsv(){
 $('tmCsvDl').addEventListener('click',function(){ download('llc-books-time-'+year+'.csv',timeCsv(),'text/csv'); });
 $('tmCsvShow').addEventListener('click',function(){ var o=$('tmOut'); o.hidden=false; o.value=timeCsv(); o.focus(); o.select(); });
 
+/* ---------- Accounts, P&L and balance sheet ---------- */
+var ACCT_TYPES={bank:'Bank or cash',card:'Credit card',loan:'Loan or other liability',asset:'Other asset'};
+function acctCfg(n){ return data.accounts.find(function(a){return a.name===n;})||null; }
+function acctType(n){ var a=acctCfg(n); return a?a.type:'bank'; }
+function isLiab(n){ var ty=acctType(n); return ty==='card'||ty==='loan'; }
+function effAcct(t){ return t.acct||data.settings.defaultAcct||''; }
+function acctEffect(t,n){ if(t.type==='transfer') return (t.acct===n?-t.cents:0)+(t.acct2===n?t.cents:0); return effAcct(t)===n?signed(t):0; }
+function acctNames(){ var s={}; data.accounts.forEach(function(a){ s[a.name]=1; }); data.transactions.forEach(function(t){ if(t.acct) s[t.acct]=1; if(t.acct2) s[t.acct2]=1; }); if(data.settings.defaultAcct) s[data.settings.defaultAcct]=1; return Object.keys(s).sort(function(a,b){ return a.localeCompare(b); }); }
+function booksStart(){ if(isDate(data.settings.booksStart)) return data.settings.booksStart; var e=fdate(); data.transactions.forEach(function(t){ if(!e||t.date<e) e=t.date; }); return e||calStartDate(); }
+function parseSigned(v){ v=String(v||'').trim(); var neg=/^-|^\(.*\)$/.test(v); var c=toCents(v.replace(/^-|[()]/g,'')); return isNaN(c)?NaN:(neg?-c:c); }
+function monthEnd(iso){ var y=+iso.slice(0,4), m=+iso.slice(5,7); return y+'-'+pad(m)+'-'+pad(lastDay(y,m)); }
+function qStart(iso){ var m=+iso.slice(5,7); return iso.slice(0,4)+'-'+pad(Math.floor((m-1)/3)*3+1)+'-01'; }
+function minusYear(iso){ var y=+iso.slice(0,4)-1, m=+iso.slice(5,7), d=Math.min(+iso.slice(8,10),lastDay(y,m)); return y+'-'+pad(m)+'-'+pad(d); }
+function fmtDate(iso){ var p=iso.split('-'); return new Date(Date.UTC(+p[0],+p[1]-1,+p[2])).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}); }
+function shortRange(f,t){ if(f.slice(8)==='01'&&t===monthEnd(t)&&f.slice(0,7)===t.slice(0,7)) return monthName(f.slice(0,7)); if(f.slice(5)==='01-01'&&t.slice(5)==='12-31'&&f.slice(0,4)===t.slice(0,4)) return 'Year '+f.slice(0,4); var fs=function(x,yr){ var p=x.split('-'); return new Date(Date.UTC(+p[0],+p[1]-1,+p[2])).toLocaleDateString('en-US',yr?{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}:{month:'short',day:'numeric',timeZone:'UTC'}); }; return f.slice(0,4)===t.slice(0,4)?fs(f,false)+' to '+fs(t,true):fs(f,true)+' to '+fs(t,true); }
+
+/* P&L */
+var LINE_LABEL={'2':'Line 2, returns and allowances','24b':'Line 24b, meals'};
+LINES.income.concat(LINES.expense).forEach(function(l){ LINE_LABEL[l[0]]=l[1]; });
+function plRange(){
+  var p=$('plPreset').value, td=today(), y=yearOf(td), f, t;
+  if(p==='thisMonth'){ f=td.slice(0,7)+'-01'; t=td; }
+  else if(p==='lastMonth'){ var pm=prevMonth(td.slice(0,7)); f=pm+'-01'; t=monthEnd(f); }
+  else if(p==='thisQuarter'){ f=qStart(td); t=td; }
+  else if(p==='lastQuarter'){ var qs=qStart(td); f=stepDate(qs,-3,1); t=addDays(qs,-1); }
+  else if(p==='lastYear'){ f=(y-1)+'-01-01'; t=(y-1)+'-12-31'; }
+  else if(p==='taxYear'){ f=year+'-01-01'; t=year+'-12-31'; }
+  else if(p==='custom'){ f=$('plFrom').value; t=$('plTo').value; if(!isDate(f)||!isDate(t)||f>t) return null; }
+  else { f=y+'-01-01'; t=td; }
+  return {from:f,to:t};
+}
+function compRange(r,mode){
+  if(mode==='yoy') return {from:minusYear(r.from),to:minusYear(r.to)};
+  if(r.from.slice(8)==='01'&&r.to===monthEnd(r.to)){ var n=(+r.to.slice(0,4)-+r.from.slice(0,4))*12+(+r.to.slice(5,7)-+r.from.slice(5,7))+1; var f=stepDate(r.from,-n,1); return {from:f,to:monthEnd(stepDate(r.to.slice(0,7)+'-01',-n,1))}; }
+  var len=daysBetween(r.from,r.to); return {from:addDays(r.from,-len-1),to:addDays(r.from,-1)};
+}
+function plCols(r,mode){
+  var cols=[], note='';
+  if(mode==='month'||mode==='quarter'){
+    var step=mode==='month'?1:3, s=mode==='month'?r.from.slice(0,7)+'-01':qStart(r.from), g=0;
+    while(s<=r.to&&g<40){ var e=monthEnd(stepDate(s,step-1,1)); cols.push({from:s<r.from?r.from:s,to:e>r.to?r.to:e,label:mode==='month'?monthName(s.slice(0,7)).replace(/ (\d{4})$/,' $1'):'Q'+(Math.floor((+s.slice(5,7)-1)/3)+1)+' '+s.slice(0,4)}); s=stepDate(s,step,1); g++; }
+    if(cols.length>13){ note='That range has more than 13 '+(mode==='month'?'months':'quarters')+', so only the total is shown.'; cols=[]; }
+  }
+  if(!cols.length) cols.push({from:r.from,to:r.to,label:shortRange(r.from,r.to)});
+  return {cols:cols,note:note};
+}
+function plCompute(f,t,group){
+  var out={inc:{},exp:{},incTot:0,expTot:0,mealsFull:0,miles:0};
+  data.transactions.forEach(function(tx){ if(tx.date<f||tx.date>t) return; var c=CAT_INDEX[tx.cat]; if(c.type!=='income'&&c.type!=='expense') return;
+    var line=c.id==='returns'?'2':(c.id==='meals'?'24b':c.line), k=group==='line'?'L'+line:c.id, lab=group==='line'?(LINE_LABEL[line]||('Line '+line)):c.label, amt=c.id==='returns'?-tx.cents:tx.cents, bucket=c.type==='income'?out.inc:out.exp;
+    (bucket[k]||(bucket[k]={label:lab,sort:group==='line'?parseFloat(line)+(line.length>2?0.5:0):0,amt:0})).amt+=amt;
+    if(c.type==='income') out.incTot+=amt; else { out.expTot+=amt; if(tx.cat==='meals') out.mealsFull+=amt; } });
+  data.mileage.forEach(function(m){ if(m.date>=f&&m.date<=t) out.miles+=m.miles; });
+  var pct=num(data.settings.mealsPct); if(isNaN(pct)) pct=50; out.mealsDis=Math.round(out.mealsFull*(100-Math.min(100,Math.max(0,pct)))/100);
+  var rate=num(data.settings.mileRate); out.mileDed=Math.round(out.miles*(isNaN(rate)?0:rate)*100);
+  out.ni=out.incTot-out.expTot; out.taxNet=out.ni+out.mealsDis-out.mileDed; return out;
+}
+function plBuild(){
+  var r=plRange(); if(!r) return null;
+  var group=$('plGroup').value, mode=$('plColsMode').value, comp=$('plComp').value, pc=plCols(r,mode), cols=pc.cols, note=pc.note;
+  if(cols.length>1) comp='none';
+  if(comp!=='none'){ var cr=compRange(r,comp); cols.push({from:cr.from,to:cr.to,label:shortRange(cr.from,cr.to),comp:true}); }
+  var data2=cols.map(function(c){ return plCompute(c.from,c.to,group); });
+  if(cols.length>1&&!comp.length) {}
+  var showTotal=cols.length>1&&mode!=='total'&&!cols.some(function(c){return c.comp;}), tot=showTotal?plCompute(r.from,r.to,group):null, hasChange=cols.some(function(c){return c.comp;});
+  function keys(sec){ var k={}; data2.forEach(function(d){ Object.keys(d[sec]).forEach(function(x){ k[x]=d[sec][x]; }); }); return Object.keys(k).sort(function(a,b){ return (k[a].sort-k[b].sort)||k[a].label.localeCompare(k[b].label); }).map(function(x){ return {key:x,label:k[x].label}; }); }
+  return {r:r,cols:cols,data:data2,tot:tot,showTotal:showTotal,hasChange:hasChange,inc:keys('inc'),exp:keys('exp'),note:note,group:group};
+}
+function plRows(P){
+  var R=[]; function vals(fn){ var v=P.data.map(fn); if(P.showTotal) v.push(fn(P.tot)); if(P.hasChange) v.push(v[0]-v[1]); return v; }
+  R.push({kind:'head',label:'Income'});
+  P.inc.forEach(function(k){ R.push({label:k.label,v:vals(function(d){ return d.inc[k.key]?d.inc[k.key].amt:0; }),indent:1}); });
+  if(!P.inc.length) R.push({label:'No income in this period',v:vals(function(){return 0;}),indent:1,muted:1});
+  R.push({kind:'sub',label:'Total income',v:vals(function(d){return d.incTot;})});
+  R.push({kind:'head',label:'Expenses'});
+  P.exp.forEach(function(k){ R.push({label:k.label,v:vals(function(d){ return d.exp[k.key]?d.exp[k.key].amt:0; }),indent:1}); });
+  if(!P.exp.length) R.push({label:'No expenses in this period',v:vals(function(){return 0;}),indent:1,muted:1});
+  R.push({kind:'sub',label:'Total expenses',v:vals(function(d){return d.expTot;})});
+  R.push({kind:'total',label:'Net income (cash basis)',v:vals(function(d){return d.ni;})});
+  var anyAdj=P.data.concat(P.tot?[P.tot]:[]).some(function(d){ return d.mealsDis||d.mileDed; });
+  if(anyAdj){ R.push({kind:'head',label:'Tax adjustments (estimate)'});
+    R.push({label:'Add back: non-deductible share of meals',v:vals(function(d){return d.mealsDis;}),indent:1});
+    R.push({label:'Less: standard mileage deduction',v:vals(function(d){return -d.mileDed;}),indent:1});
+    R.push({kind:'sub',label:'Net profit for Schedule C (estimate)',v:vals(function(d){return d.taxNet;})}); }
+  return R;
+}
+function stmtTable(headers,R){
+  var h='<table class="stmt"><thead><tr><th></th>'+headers.map(function(x){ return '<th class="num">'+esc(x)+'</th>'; }).join('')+'</tr></thead><tbody>';
+  R.forEach(function(r){
+    if(r.kind==='head'){ h+='<tr class="st-head"><td colspan="'+(headers.length+1)+'">'+esc(r.label)+'</td></tr>'; return; }
+    var cls=r.kind==='sub'?'st-sub':(r.kind==='total'?'st-total':(r.warn?'st-warn':''));
+    h+='<tr class="'+cls+'"><td style="padding-left:'+(r.indent?18:6)+'px">'+esc(r.label)+(r.note?'<div class="st-note">'+esc(r.note)+'</div>':'')+'</td>'+r.v.map(function(v){ return '<td class="num">'+(v===null?'':money(v))+'</td>'; }).join('')+'</tr>';
+  });
+  return h+'</tbody></table>';
+}
+function stmtHeader(title,sub){ var s=data.settings; return '<div class="st-top"><div class="st-biz">'+esc(s.name||'Your business name')+'</div><div class="st-title">'+esc(title)+'</div><div class="st-sub">'+esc(sub)+'</div></div>'; }
+function plHtml(P){
+  var headers=P.cols.map(function(c){return c.label;}); if(P.showTotal) headers.push('Total'); if(P.hasChange) headers.push('Change');
+  var sub=fmtDate(P.r.from)+' to '+fmtDate(P.r.to)+'. Cash basis.';
+  return stmtHeader('Profit and loss',sub)+stmtTable(headers,plRows(P))+(P.note?'<p class="st-foot">'+esc(P.note)+'</p>':'')+
+    '<p class="st-foot">Prepared '+fmtDate(today())+' from the owner\'s records, on the cash basis: income is counted when received and expenses when paid. Equipment purchases are shown as expenses; your CPA decides how they are deducted. Owner contributions, draws and estimated tax payments are not income or expenses and appear on the balance sheet instead. Not reviewed or audited.'+(P.group==='line'?' Schedule C line numbers follow recent versions of the form.':'')+'</p>';
+}
+function plCsv(P){ var headers=P.cols.map(function(c){return c.label;}); if(P.showTotal) headers.push('Total'); if(P.hasChange) headers.push('Change');
+  var q=function(x){ return '"'+String(x).replace(/"/g,'""')+'"'; }, L=[[q('Profit and loss, '+P.r.from+' to '+P.r.to+', cash basis')].concat(headers.map(q)).join(',')];
+  plRows(P).forEach(function(r){ L.push([q((r.indent?'  ':'')+r.label)].concat((r.v||[]).map(function(v){ return (v/100).toFixed(2); })).join(',')); }); return L.join('\r\n'); }
+
+/* Balance sheet */
+function bsDateVal(){
+  var p=$('bsPreset').value, td=today(), y=yearOf(td);
+  if(p==='lastMonthEnd') return addDays(td.slice(0,7)+'-01',-1);
+  if(p==='lastQuarterEnd') return addDays(qStart(td),-1);
+  if(p==='lastYearEnd') return (y-1)+'-12-31';
+  if(p==='taxYearEnd') return year+'-12-31';
+  if(p==='custom'){ var d=$('bsDate').value; return isDate(d)?d:null; }
+  return td;
+}
+function bsCompDate(D,mode){ if(mode==='priorYearEnd') return (yearOf(D)-1)+'-12-31'; if(mode==='priorMonthEnd') return addDays(D.slice(0,7)+'-01',-1); return null; }
+function bsData(D){
+  var start=booksStart(), names=acctNames(), S={}, unassigned=0, contrib=0, draws=0, niPrior=0, niCur=0, y0=D.slice(0,4)+'-01-01';
+  names.forEach(function(n){ S[n]=0; });
+  data.transactions.forEach(function(t){ if(t.date<start||t.date>D) return; var c=CAT_INDEX[t.cat];
+    if(c.type==='transfer'){ if(t.acct) S[t.acct]=(S[t.acct]||0)-t.cents; if(t.acct2) S[t.acct2]=(S[t.acct2]||0)+t.cents; return; }
+    var s=signed(t), a=effAcct(t); if(a) S[a]=(S[a]||0)+s; else unassigned+=s;
+    if(c.type==='equity'){ if(c.sign>0) contrib+=t.cents; else draws+=t.cents; } else if(t.date<y0) niPrior+=s; else niCur+=s; });
+  var assets=[], liabs=[], openEq=0, ta=0, tl=0, before=D<start;
+  names.forEach(function(n){ var a=acctCfg(n), open=before?0:((a&&a.opening)||0), L=isLiab(n), bal=L?open-(S[n]||0):open+(S[n]||0);
+    if(L){ liabs.push({name:n,type:acctType(n),bal:bal}); tl+=bal; openEq-=open; } else { assets.push({name:n,type:acctType(n),bal:bal}); ta+=bal; openEq+=open; } });
+  if(unassigned){ assets.push({name:'Cash in entries with no account',bal:unassigned,warn:true}); ta+=unassigned; }
+  var te=openEq+contrib-draws+niPrior+niCur, ar=0;
+  data.invoices.forEach(function(i){ if(i.date<=D&&(i.status==='sent'||(i.status==='paid'&&i.paidDate>D))) ar+=invTotal(i); });
+  return {D:D,start:start,assets:assets,liabs:liabs,ta:ta,tl:tl,eq:{open:openEq,contrib:contrib,draws:-draws,prior:niPrior,cur:niCur},te:te,diff:ta-tl-te,ar:ar,unassigned:unassigned};
+}
+function bsRows(list){
+  var R=[], names={}, warnU=list.some(function(b){return b.unassigned;});
+  function v(fn){ return list.map(fn); }
+  function lineFor(sec,nm){ return v(function(b){ var x=b[sec].find(function(a){return a.name===nm;}); return x?x.bal:0; }); }
+  R.push({kind:'head',label:'Assets'});
+  list.forEach(function(b){ b.assets.forEach(function(a){ names['A'+a.name]=a; }); });
+  var an=Object.keys(names).filter(function(k){return k[0]==='A';});
+  an.forEach(function(k){ var a=names[k]; R.push({label:a.name,note:a.warn?'Set a default account under Accounts below, or add "Paid via" to these entries.':ACCT_TYPES[a.type]||'',v:lineFor('assets',a.name),indent:1,warn:a.warn}); });
+  if(!an.length) R.push({label:'No asset accounts yet',v:v(function(){return 0;}),indent:1});
+  R.push({kind:'sub',label:'Total assets',v:v(function(b){return b.ta;})});
+  R.push({kind:'head',label:'Liabilities'});
+  var ln={}; list.forEach(function(b){ b.liabs.forEach(function(a){ ln[a.name]=a; }); });
+  Object.keys(ln).forEach(function(n){ R.push({label:n,note:ACCT_TYPES[ln[n].type],v:lineFor('liabs',n),indent:1}); });
+  if(!Object.keys(ln).length) R.push({label:'None',v:v(function(){return 0;}),indent:1});
+  R.push({kind:'sub',label:'Total liabilities',v:v(function(b){return b.tl;})});
+  R.push({kind:'head',label:'Member\'s equity'});
+  if(list.some(function(b){return b.eq.open;})) R.push({label:'Opening balances',v:v(function(b){return b.eq.open;}),indent:1});
+  R.push({label:'Member contributions',v:v(function(b){return b.eq.contrib;}),indent:1});
+  R.push({label:'Member draws and personal payments',note:'Draws, estimated tax, health insurance and retirement paid from the business',v:v(function(b){return b.eq.draws;}),indent:1});
+  R.push({label:'Net income, prior years',v:v(function(b){return b.eq.prior;}),indent:1});
+  R.push({label:'Net income, this year to date',v:v(function(b){return b.eq.cur;}),indent:1});
+  R.push({kind:'sub',label:'Total member\'s equity',v:v(function(b){return b.te;})});
+  R.push({kind:'total',label:'Total liabilities and member\'s equity',v:v(function(b){return b.tl+b.te;})});
+  if(list.some(function(b){return b.diff;})) R.push({label:'Out of balance by',v:v(function(b){return b.diff;}),warn:true});
+  return R;
+}
+function bsBuild(){ var D=bsDateVal(); if(!D) return null; var cd=bsCompDate(D,$('bsComp').value); var list=[bsData(D)]; if(cd) list.push(bsData(cd)); return {list:list}; }
+function bsHtml(B){
+  var b=B.list[0], headers=B.list.map(function(x){ return fmtDate(x.D); });
+  var foot='Prepared '+fmtDate(today())+' from the owner\'s records, on the cash basis, with the books starting '+fmtDate(b.start)+'. Account balances come from ledger entries and opening balances; compare each with its bank or card statement for the same date.';
+  if(b.ar) foot+=' Not included, because the books are on the cash basis: unpaid invoices of '+money(b.ar)+' as of this date.';
+  foot+=' Equipment is expensed when bought, so it does not appear as an asset. Not reviewed or audited.';
+  return stmtHeader('Balance sheet','As of '+headers.join(' and ')+'. Cash basis.')+stmtTable(headers,bsRows(B.list))+(b.D<b.start?'<p class="st-foot">This date is before the books start, so balances are zero.</p>':'')+'<p class="st-foot">'+esc(foot)+'</p>';
+}
+function bsCsv(B){ var q=function(x){ return '"'+String(x).replace(/"/g,'""')+'"'; }, L=[[q('Balance sheet, cash basis')].concat(B.list.map(function(b){return q(b.D);})).join(',')];
+  bsRows(B.list).forEach(function(r){ L.push([q((r.indent?'  ':'')+r.label)].concat((r.v||[]).map(function(v){ return (v/100).toFixed(2); })).join(',')); }); return L.join('\r\n'); }
+var STMT_CSS='.st-top{margin-bottom:14px}.st-biz{font-size:13px;color:#444}.st-title{font-size:20px;font-weight:700}.st-sub{font-size:12px;color:#555}table.stmt{border-collapse:collapse;width:100%;font-size:13px}table.stmt th{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;text-align:right;border-bottom:2px solid #111;padding:5px 6px;background:none;color:#111}table.stmt td{padding:4px 6px;border-bottom:1px solid #e3e3e3}table.stmt td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}tr.st-head td{font-weight:700;padding-top:12px;border-bottom:1px solid #999}tr.st-sub td{font-weight:650;border-top:1px solid #999}tr.st-total td{font-weight:700;border-top:2px solid #111;border-bottom:3px double #111}tr.st-warn td{color:#a86400}.st-note{font-size:11px;color:#666}.st-foot{font-size:11px;color:#555;margin-top:12px}';
+function stmtFile(title,body){ return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+'</title><style>body{margin:0;background:#fff;color:#111;font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}main{max-width:900px;margin:0 auto;padding:32px 24px}@media print{main{padding:0}}'+STMT_CSS+'</style></head><body><main>'+body+'</main></body></html>'; }
+function printStmt(title,body,fname,csvText){
+  openOverlay('<div class="bar noprint"><button class="btn primary" type="button" id="stPrint">Print / save as PDF</button><button class="btn" type="button" id="stDl">Download as a file</button><button class="btn" type="button" id="stCsv">Download CSV</button><span class="spacer"></span><button class="btn" data-close type="button">Close</button></div><p class="hint noprint">If printing does nothing inside Standard Notes, download the file, open it in your browser, and print to PDF from there.</p><div class="sheet">'+body+'</div>');
+  $('stPrint').onclick=function(){ document.body.classList.add('print-sheet'); try{ window.print(); }catch(e){} };
+  $('stDl').onclick=function(){ download(fname+'.html',stmtFile(title,body),'text/html'); };
+  $('stCsv').onclick=function(){ download(fname+'.csv',csvText,'text/csv'); };
+}
+function renderAccounts(){
+  var a=document.activeElement&&document.activeElement.id, names=acctNames(), cnt={};
+  data.transactions.forEach(function(t){ var e=effAcct(t); if(e) cnt[e]=(cnt[e]||0)+1; if(t.acct2) cnt[t.acct2]=(cnt[t.acct2]||0)+1; });
+  if(a!=='acStart') $('acStart').value=booksStart();
+  $('acDefault').innerHTML='<option value="">None</option>'+names.map(function(n){ return '<option'+(n===data.settings.defaultAcct?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+  var noAcct=data.transactions.filter(function(t){ return t.type!=='transfer'&&!t.acct; }).length;
+  $('acWarn').hidden=!(noAcct&&!data.settings.defaultAcct); $('acWarn').textContent=noAcct+' ledger entr'+(noAcct===1?'y has':'ies have')+' no "Paid via" account. Choose a default account above, or edit the entries, so the balance sheet can place that cash.';
+  $('acTable').tBodies[0].innerHTML=names.length?names.map(function(n){ var c=acctCfg(n), ty=c?c.type:'bank', op=c&&c.opening?(c.opening/100).toFixed(2):'';
+    return '<tr><td>'+esc(n)+(c?'':' <span class="tag">from ledger</span>')+'</td><td><select class="mut" data-actype="'+esc(n)+'" aria-label="Type of '+esc(n)+'">'+Object.keys(ACCT_TYPES).map(function(k){ return '<option value="'+k+'"'+(k===ty?' selected':'')+'>'+ACCT_TYPES[k]+'</option>'; }).join('')+'</select></td><td><input class="mut" data-acopen="'+esc(n)+'" aria-label="Opening balance of '+esc(n)+'" inputmode="decimal" style="text-align:right" value="'+op+'" placeholder="0.00"></td><td class="num">'+(cnt[n]||0)+'</td><td class="acts">'+(c&&!cnt[n]&&n!==data.settings.defaultAcct?'<button class="btn small danger mut" type="button" data-acdel="'+esc(n)+'">Remove</button>':'')+'</td></tr>'; }).join(''):'<tr><td colspan="5" class="empty">No accounts yet. Add your business checking account below.</td></tr>';
+}
+function renderStatements(){
+  renderAccounts();
+  $('plCustom').hidden=$('plPreset').value!=='custom'; $('bsCustom').hidden=$('bsPreset').value!=='custom';
+  if(!$('plFrom').value) $('plFrom').value=yearOf(today())+'-01-01'; if(!$('plTo').value) $('plTo').value=today(); if(!$('bsDate').value) $('bsDate').value=today();
+  var P=plBuild(); $('plOut').innerHTML=P?plHtml(P):'<p class="hint">Enter a valid start and end date.</p>';
+  var B=bsBuild(); $('bsOut').innerHTML=B?bsHtml(B):'<p class="hint">Enter a valid date.</p>';
+}
+['plPreset','plFrom','plTo','plGroup','plColsMode','plComp','bsPreset','bsDate','bsComp'].forEach(function(id){ $(id).addEventListener('change',renderStatements); });
+$('plPrint').addEventListener('click',function(){ var P=plBuild(); if(P) printStmt('Profit and loss','<div class="doc">'+plHtml(P)+'</div>','PL-'+P.r.from+'-to-'+P.r.to,plCsv(P)); });
+$('bsPrint').addEventListener('click',function(){ var B=bsBuild(); if(B) printStmt('Balance sheet','<div class="doc">'+bsHtml(B)+'</div>','Balance-sheet-'+B.list[0].D,bsCsv(B)); });
+$('acStart').addEventListener('change',function(){ if(locked) return; data.settings.booksStart=isDate(this.value)?this.value:''; commit(); });
+$('acDefault').addEventListener('change',function(){ if(locked) return; data.settings.defaultAcct=this.value; commit(); });
+function upsertAcct(n){ var a=acctCfg(n); if(!a){ a={id:uid(),name:n,type:'bank',opening:0}; data.accounts.push(a); } return a; }
+$('acTable').addEventListener('change',function(e){ if(locked) return; var d=e.target.dataset;
+  if(d.actype){ upsertAcct(d.actype).type=e.target.value; commit(); }
+  else if(d.acopen!==undefined){ var v=e.target.value.trim(), c=v===''?0:parseSigned(v); if(isNaN(c)){ renderAccounts(); return; } upsertAcct(d.acopen).opening=c; commit(); } });
+$('acTable').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||!b.dataset.acdel||locked) return; if(!arm(b,'Confirm remove')) return; data.accounts=data.accounts.filter(function(a){return a.name!==b.dataset.acdel;}); commit(); });
+$('acForm').addEventListener('submit',function(e){ e.preventDefault(); if(locked) return; var n=$('acName').value.trim(), op=$('acOpen').value.trim(), c=op===''?0:parseSigned(op);
+  if(!n){ $('acErr').textContent='Enter the account name exactly as you use it in "Paid via".'; return; }
+  if(acctCfg(n)){ $('acErr').textContent='That account is already set up.'; return; }
+  if(isNaN(c)){ $('acErr').textContent='Enter the opening balance as a number.'; return; }
+  $('acErr').textContent=''; data.accounts.push({id:uid(),name:n,type:$('acType').value,opening:c}); if(!data.settings.defaultAcct&&$('acType').value==='bank') data.settings.defaultAcct=n;
+  $('acName').value=''; $('acOpen').value=''; commit(); });
+
 /* ---------- Compliance calendar ---------- */
 var CALF={monthly:1,quarterly:3,yearly:12,biennial:24};
 var CAL_TYPES=[
@@ -1639,6 +1898,7 @@ function popupHtml(list){
 function maybePopup(){
   var key=(note&&note.uuid)||'demo'; if(popShownFor===key||$('app').hidden||!$('overlay').hidden) return; popShownFor=key;
   if(data.settings.popupOnOpen===false||data.settings.calSnooze===today()) return;
+  if(!fdate()&&!data.transactions.length&&!data.invoices.length&&!data.time.length) return;
   var list=dueSoon(); if(!list.length) return;
   openOverlay(popupHtml(list)); popOpen=true;
 }
@@ -1689,7 +1949,7 @@ $('icsShow').addEventListener('click',function(){ var r=buildIcs(), o=$('icsOut'
 Array.prototype.forEach.call(document.querySelectorAll('nav.tabs button'),function(b){
   b.addEventListener('click',function(){
     Array.prototype.forEach.call(document.querySelectorAll('nav.tabs button'),function(x){ x.setAttribute('aria-selected',x===b?'true':'false'); });
-    ['home','ledger','invoices','time','calendar','reports','mileage','settings'].forEach(function(t){ $('tab-'+t).hidden=(t!==b.dataset.tab); });
+    ['home','ledger','invoices','time','calendar','statements','reports','mileage','settings'].forEach(function(t){ $('tab-'+t).hidden=(t!==b.dataset.tab); });
     render();
   });
 });
