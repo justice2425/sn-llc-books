@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLC Books</title>
 <!--
-  LLC Books 1.6: a cash-basis ledger, invoicing and receipt store for a single-member LLC,
+  LLC Books 1.7: a cash-basis ledger, invoicing and receipt store for a single-member LLC,
   built as a Standard Notes editor plugin. All data, including receipt images, is stored as JSON
   in the text of the note that is open. This page makes no network requests.
   Communication with Standard Notes uses the official component relay (component-relay.js, AGPL-3.0).
@@ -159,6 +159,7 @@ details[open] summary{margin-bottom:10px}
     <button role="tab" data-tab="ledger" aria-selected="false">Ledger</button>
     <button role="tab" data-tab="invoices" aria-selected="false">Invoices</button>
     <button role="tab" data-tab="time" aria-selected="false">Time</button>
+    <button role="tab" data-tab="budget" aria-selected="false">Budget</button>
     <button role="tab" data-tab="calendar" aria-selected="false">Calendar</button>
     <button role="tab" data-tab="statements" aria-selected="false">Statements</button>
     <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
@@ -351,6 +352,47 @@ details[open] summary{margin-bottom:10px}
     </form>
     <div class="row noprint" style="margin-top:14px"><button class="btn" type="button" id="tmCsvDl">Export time as CSV</button><button class="btn" type="button" id="tmCsvShow">Show time CSV to copy</button></div>
     <textarea id="tmOut" class="code" readonly hidden aria-label="Time export" style="margin-top:10px"></textarea>
+  </section>
+
+  <!-- BUDGET -->
+  <section id="tab-budget" role="tabpanel" hidden>
+    <div class="tiles" id="bgTiles"></div>
+    <p class="hint">Planning and tracking only. Nothing here affects your books until you click "Record payment", which adds a normal expense to the ledger, and from there to the profit and loss. Ordering and paying are kept separate because, on the cash basis, an expense counts on the date you pay.</p>
+    <h2 id="bgFormTitle">Add an item</h2>
+    <form class="entry" id="bgForm" autocomplete="off">
+      <input type="hidden" id="bgId">
+      <div class="f w4"><label for="bgName">What you plan to buy</label><input id="bgName" placeholder="Laptop"></div>
+      <div class="f w4"><label for="bgCat">Category</label><select id="bgCat"></select></div>
+      <div class="f w2"><label for="bgPhase">Type</label><select id="bgPhase"><option value="startup">Start-up (one-time)</option><option value="ongoing">Ongoing</option></select></div>
+      <div class="f w2" id="bgFreqW" hidden><label for="bgFreq">How often</label><select id="bgFreq"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></div>
+      <div class="f w2"><label for="bgQty">Quantity</label><input id="bgQty" inputmode="decimal" value="1"></div>
+      <div class="f w2"><label for="bgUnit">Cost each ($)</label><input id="bgUnit" inputmode="decimal" placeholder="0.00"></div>
+      <div class="f w4"><label for="bgVendor">Vendor / store</label><input id="bgVendor"></div>
+      <div class="f w4"><label for="bgUrl">Link to the product or quote</label><input id="bgUrl" type="url" placeholder="https://"></div>
+      <div class="f w2"><label for="bgStatus">Status</label><select id="bgStatus"><option value="idea">Idea</option><option value="research">Researching</option><option value="planned">Planned</option><option value="ordered">Ordered</option><option value="received">Received</option><option value="cancelled">Cancelled</option></select></div>
+      <div class="f w2"><label for="bgPri">Priority</label><select id="bgPri"><option value="must">Must have</option><option value="should">Should have</option><option value="nice">Nice to have</option></select></div>
+      <div class="f w2"><label for="bgOrder">Order date</label><input type="date" id="bgOrder"></div>
+      <div class="f w2"><label for="bgExpect">Expected delivery</label><input type="date" id="bgExpect"></div>
+      <div class="f w2"><label for="bgRecv">Received</label><input type="date" id="bgRecv"></div>
+      <div class="f w2"><label for="bgTag">Project / tag</label><input id="bgTag" list="tagList"></div>
+      <div class="f w12"><label for="bgNotes">Notes (specs, alternatives, why you chose it)</label><textarea id="bgNotes" rows="3"></textarea></div>
+      <div class="f w12"><label for="bgFiles">Attachments: photos, PDFs, or other files under 350 KB</label><input type="file" id="bgFiles" multiple><div id="bgFileList"></div></div>
+      <div class="f w12" id="bgPays" hidden></div>
+      <div class="actions"><button class="btn primary" type="submit" id="bgSave">Add item</button><button class="btn" type="button" id="bgCancel" hidden>Cancel edit</button><span class="hint neg" id="bgErr" role="alert"></span></div>
+    </form>
+    <div class="filters noprint">
+      <div><label for="bgfSearch">Search</label><input id="bgfSearch" type="search" placeholder="Item, vendor, notes"></div>
+      <div><label for="bgfPhase">Type</label><select id="bgfPhase"><option value="">All</option><option value="startup">Start-up</option><option value="ongoing">Ongoing</option></select></div>
+      <div><label for="bgfStatus">Status</label><select id="bgfStatus"><option value="">All</option><option value="idea">Idea</option><option value="research">Researching</option><option value="planned">Planned</option><option value="ordered">Ordered</option><option value="received">Received</option><option value="cancelled">Cancelled</option></select></div>
+      <div><label for="bgfCat">Category</label><select id="bgfCat"></select></div>
+      <div style="flex:0 0 auto"><label class="inline"><input type="checkbox" id="bgfHide" checked> Hide cancelled</label></div>
+    </div>
+    <div class="tablewrap"><table id="bgTable"><thead><tr><th>Item</th><th>Category</th><th>Type</th><th>Status</th><th class="num">Budget</th><th class="num">Paid</th><th>Dates</th><th class="noprint"></th></tr></thead><tbody></tbody></table></div>
+    <p class="hint">Links open in your browser if Standard Notes allows it. Ongoing items show what has been paid in the tax year selected at the top.</p>
+    <h2>By category</h2>
+    <div class="tablewrap"><table id="bgCatTable"><thead><tr><th>Category</th><th class="num">Budget (start-up plus one year ongoing)</th><th class="num">Paid</th><th class="num">Remaining</th></tr></thead><tbody></tbody></table></div>
+    <div class="row noprint" style="margin-top:12px"><button class="btn" type="button" id="bgCsvDl">Export budget as CSV</button><button class="btn" type="button" id="bgCsvShow">Show budget CSV to copy</button></div>
+    <textarea id="bgOut" class="code" readonly hidden aria-label="Budget export" style="margin-top:10px"></textarea>
   </section>
 
   <!-- CALENDAR -->
@@ -592,7 +634,7 @@ var RCPT_MAX=350*1024, STORE_WARN=4*1024*1024;
 
 /* ---------- State ---------- */
 function blank(){
-  return {llcBooks:1, settings:{name:'', email:'', address:'', reservePct:'', mileRate:'', mealsPct:50, necThreshold:2000, feeThreshold:250000, invPrefix:'INV-', invNext:1001, invTerms:30, invFooter:'', customCats:[], hiddenCats:[], estTargets:{}, timeRound:6, formationDate:'', remindDays:14, popupOnOpen:true, calOff:[], calSnooze:'', calStart:today(), retDay:1, retFor:'this', lastBackup:'', booksStart:'', defaultAcct:''}, transactions:[], mileage:[], clients:[], invoices:[], receipts:{}, recurring:[], time:[], timer:null, reminders:[], calDone:{}, accounts:[]};
+  return {llcBooks:1, settings:{name:'', email:'', address:'', reservePct:'', mileRate:'', mealsPct:50, necThreshold:2000, feeThreshold:250000, invPrefix:'INV-', invNext:1001, invTerms:30, invFooter:'', customCats:[], hiddenCats:[], estTargets:{}, timeRound:6, formationDate:'', remindDays:14, popupOnOpen:true, calOff:[], calSnooze:'', calStart:today(), retDay:1, retFor:'this', lastBackup:'', booksStart:'', defaultAcct:''}, transactions:[], mileage:[], clients:[], invoices:[], receipts:{}, recurring:[], time:[], timer:null, reminders:[], calDone:{}, accounts:[], budget:[]};
 }
 var data = blank();
 var note = null, relay = null, locked = false, lastText = null, standalone = false, foreignText = null;
@@ -659,10 +701,10 @@ function normalize(obj){
   if(!Array.isArray(d.settings.hiddenCats)) d.settings.hiddenCats=[];
   if(!d.settings.estTargets||typeof d.settings.estTargets!=='object'||Array.isArray(d.settings.estTargets)) d.settings.estTargets={};
   data=d; buildCats();
-  if(obj.receipts&&typeof obj.receipts==='object'){ Object.keys(obj.receipts).forEach(function(id){ var r=obj.receipts[id]; if(r&&typeof r.data==='string'&&/^data:(image\/(jpeg|png|webp|gif)|application\/pdf);base64,/.test(r.data)) d.receipts[id]={name:str(r.name)||'receipt', data:r.data, bytes:+r.bytes||r.data.length, added:str(r.added)}; }); }
+  if(obj.receipts&&typeof obj.receipts==='object'){ Object.keys(obj.receipts).forEach(function(id){ var r=obj.receipts[id]; if(r&&typeof r.data==='string'&&/^data:(image\/(jpeg|png|webp|gif)|application\/pdf);base64,/.test(r.data)||/^data:application\/octet-stream;base64,/.test(r.data)) d.receipts[id]={name:str(r.name)||'receipt', data:r.data, bytes:+r.bytes||r.data.length, added:str(r.added)}; }); }
   if(Array.isArray(obj.transactions)) d.transactions=obj.transactions.filter(function(t){ return t&&isDate(str(t.date).slice(0,10))&&t.cat&&isFinite(t.cents); })
     .map(function(t){ ensureCat(str(t.cat),t.type); var o={id:t.id||uid(), date:str(t.date).slice(0,10), cat:str(t.cat), type:CAT_INDEX[t.cat].type, cents:Math.abs(Math.round(t.cents)), party:str(t.party), memo:str(t.memo), ref:str(t.ref), acct:str(t.acct), tag:str(t.tag)};
-      if(t.receiptId&&d.receipts[t.receiptId]) o.receiptId=t.receiptId; if(t.invoiceId) o.invoiceId=str(t.invoiceId); if(t.rec) o.rec=true; if(t.acct2) o.acct2=str(t.acct2); return o; });
+      if(t.receiptId&&d.receipts[t.receiptId]) o.receiptId=t.receiptId; if(t.invoiceId) o.invoiceId=str(t.invoiceId); if(t.rec) o.rec=true; if(t.acct2) o.acct2=str(t.acct2); if(t.budgetId) o.budgetId=str(t.budgetId); return o; });
   if(Array.isArray(obj.mileage)) d.mileage=obj.mileage.filter(function(m){ return m&&isDate(str(m.date).slice(0,10))&&isFinite(m.miles); })
     .map(function(m){ return {id:m.id||uid(), date:str(m.date).slice(0,10), miles:+m.miles, dest:str(m.dest), purpose:str(m.purpose)}; });
   if(Array.isArray(obj.clients)) d.clients=obj.clients.filter(function(c){ return c&&c.name; })
@@ -672,7 +714,7 @@ function normalize(obj){
       status:['draft','sent','paid','void'].indexOf(i.status)>=0?i.status:'draft', paidDate:isDate(i.paidDate)?i.paidDate:'', txId:str(i.txId),
       items:(Array.isArray(i.items)?i.items:[]).map(function(x){ return {desc:str(x.desc), qty:isFinite(+x.qty)?+x.qty:1, rate:Math.round(+x.rate)||0}; })}; });
   if(Array.isArray(obj.recurring)) d.recurring=obj.recurring.filter(function(r){ return r&&r.cat&&isFinite(r.cents)&&isDate(r.next)&&{monthly:1,quarterly:1,yearly:1}[r.freq]; })
-    .map(function(r){ ensureCat(str(r.cat),r.type); return {id:r.id||uid(), cat:str(r.cat), type:CAT_INDEX[r.cat].type, cents:Math.abs(Math.round(r.cents)), party:str(r.party), memo:str(r.memo), tag:str(r.tag), acct:str(r.acct), acct2:str(r.acct2), freq:r.freq, day:Math.min(31,Math.max(1,parseInt(r.day,10)||+r.next.slice(8,10))), next:r.next, active:r.active!==false}; });
+    .map(function(r){ ensureCat(str(r.cat),r.type); return {id:r.id||uid(), cat:str(r.cat), type:CAT_INDEX[r.cat].type, cents:Math.abs(Math.round(r.cents)), party:str(r.party), memo:str(r.memo), tag:str(r.tag), acct:str(r.acct), acct2:str(r.acct2), budgetId:str(r.budgetId), freq:r.freq, day:Math.min(31,Math.max(1,parseInt(r.day,10)||+r.next.slice(8,10))), next:r.next, active:r.active!==false}; });
   if(Array.isArray(obj.time)) d.time=obj.time.filter(function(e){ return e&&isDate(str(e.date).slice(0,10))&&isFinite(+e.hours)&&+e.hours>0; })
     .map(function(e){ return {id:e.id||uid(), date:str(e.date).slice(0,10), clientId:str(e.clientId), clientName:str(e.clientName), hours:Math.round(+e.hours*100)/100, desc:str(e.desc), tag:str(e.tag), rate:(isFinite(+e.rate)&&+e.rate>0)?Math.round(+e.rate):0, billable:e.billable!==false, invoiceId:str(e.invoiceId)}; });
   var invIds={}; d.invoices.forEach(function(i){ invIds[i.id]=1; }); d.time.forEach(function(e){ if(e.invoiceId&&!invIds[e.invoiceId]) e.invoiceId=''; });
@@ -683,8 +725,9 @@ function normalize(obj){
   if(obj.calDone&&typeof obj.calDone==='object'&&!Array.isArray(obj.calDone)){ var cutD=addDays(today(),-800); Object.keys(obj.calDone).forEach(function(k){ var dt=k.split('|')[1]; if(isDate(dt)&&dt>=cutD&&isDate(obj.calDone[k])) d.calDone[k]=obj.calDone[k]; }); }
   if(!(obj.settings&&isDate(obj.settings.calStart))){ var e0=''; d.transactions.concat(d.time,d.invoices,d.mileage).forEach(function(x){ if(!e0||x.date<e0) e0=x.date; }); d.settings.calStart=e0||today(); }
   if(Array.isArray(obj.accounts)){ var seenA={}; d.accounts=obj.accounts.filter(function(a){ return a&&a.name&&!seenA[a.name]&&(seenA[a.name]=1); }).map(function(a){ return {id:a.id||uid(), name:str(a.name), type:ACCT_TYPES[a.type]?a.type:'bank', opening:isFinite(+a.opening)?Math.round(+a.opening):0}; }); }
+  if(Array.isArray(obj.budget)) d.budget=obj.budget.filter(function(b){ return b&&b.name; }).map(function(b){ ensureCat(str(b.cat)||'othexp','expense'); return {id:b.id||uid(), name:str(b.name), cat:str(b.cat)||'othexp', phase:b.phase==='ongoing'?'ongoing':'startup', freq:BG_PERYR[b.freq]?b.freq:'monthly', qty:(isFinite(+b.qty)&&+b.qty>0)?+b.qty:1, unit:isFinite(+b.unit)?Math.max(0,Math.round(+b.unit)):0, vendor:str(b.vendor), url:str(b.url), status:BG_STATUS[b.status]?b.status:'idea', priority:BG_PRI[b.priority]?b.priority:'should', orderDate:isDate(b.orderDate)?b.orderDate:'', expectDate:isDate(b.expectDate)?b.expectDate:'', recvDate:isDate(b.recvDate)?b.recvDate:'', notes:str(b.notes), files:(Array.isArray(b.files)?b.files:[]).filter(function(f){ return d.receipts[f]; }), tag:str(b.tag), added:isDate(b.added)?b.added:today()}; });
   /* drop receipts nothing points to */
-  var used={}; d.transactions.forEach(function(t){ if(t.receiptId) used[t.receiptId]=1; });
+  var used={}; d.transactions.forEach(function(t){ if(t.receiptId) used[t.receiptId]=1; }); d.budget.forEach(function(b){ b.files.forEach(function(f){ used[f]=1; }); });
   Object.keys(d.receipts).forEach(function(id){ if(!used[id]) delete d.receipts[id]; });
   if(typeof obj.legacyText==='string') d.legacyText=obj.legacyText;
   return d;
@@ -899,7 +942,7 @@ function render(){
   $('bizName').textContent=data.settings.name||'LLC Books';
   var ys=years(), sel=$('year'); sel.innerHTML=ys.map(function(y){return '<option'+(y===year?' selected':'')+'>'+y+'</option>';}).join('');
   $('locked').hidden=!locked;
-  renderLedger(); renderInvoices(); renderTime(); renderReports(); renderMileage(); renderSettings(); renderCalendar(); renderHome(); renderStatements();
+  renderLedger(); renderInvoices(); renderTime(); renderReports(); renderMileage(); renderSettings(); renderCalendar(); renderHome(); renderStatements(); renderBudget();
   Array.prototype.forEach.call(document.querySelectorAll('#app form input,#app form select,#app form textarea,#app form button,#app .set,#app .mut,#impBtn,#impBox,#impFile'),function(el){ el.disabled=locked; });
   syncRateField();
 }
@@ -930,7 +973,7 @@ function loadText(text){
   if(obj&&obj.llcBooks){ data=normalize(obj); pickYear(); showApp(true); }
   else { foreignText=text; showApp(false); }
 }
-function showApp(ok){ $('app').hidden=!ok; $('foreign').hidden=ok; if(ok){ resetForm(); resetInv(); render(); resetTm(); syncTimer(); } }
+function showApp(ok){ $('app').hidden=!ok; $('foreign').hidden=ok; if(ok){ resetForm(); resetInv(); resetBg(); render(); resetTm(); syncTimer(); } }
 
 /* ---------- Overlay ---------- */
 function openOverlay(html){ $('ovBox').innerHTML=html; $('overlay').hidden=false; var b=$('ovBox').querySelector('button'); if(b) b.focus(); }
@@ -969,9 +1012,9 @@ function processReceipt(f,cb){
 }
 function viewReceipt(id){
   var r=data.receipts[id]; if(!r) return;
-  var isPdf=/^data:application\/pdf/.test(r.data);
+  var isPdf=/^data:application\/pdf/.test(r.data), isFile=/^data:application\/octet-stream/.test(r.data);
   openOverlay('<div class="bar"><strong>'+esc(r.name)+'</strong><span class="hint">'+kb(r.bytes)+', added '+esc(r.added)+'</span><span class="spacer"></span><a class="btn" href="'+r.data+'" download="'+esc(r.name)+'">Download</a><button class="btn" data-close type="button">Close</button></div>'+
-    (isPdf?'<object data="'+r.data+'" type="application/pdf"><p class="hint">This app cannot preview PDFs here. Use Download.</p></object>':'<img alt="Receipt image" src="'+r.data+'">'));
+    (isFile?'<p class="hint">This file type cannot be previewed here. Use Download to open it.</p>':'')+(isFile?'':isPdf?'<object data="'+r.data+'" type="application/pdf"><p class="hint">This app cannot preview PDFs here. Use Download.</p></object>':'<img alt="Receipt image" src="'+r.data+'">'));
 }
 
 /* ---------- Events: ledger ---------- */
@@ -1001,9 +1044,10 @@ $('txForm').addEventListener('submit',function(e){
   if(cat==='transfer'){ t.acct2=$('txAcct2').value.trim(); t.party=''; }
   if(old&&old.invoiceId) t.invoiceId=old.invoiceId;
   if(old&&old.rec) t.rec=true;
+  if(old&&old.budgetId) t.budgetId=old.budgetId;
   var finish=function(rcptId){
     if(rcptId) t.receiptId=rcptId;
-    if(old&&old.receiptId&&old.receiptId!==rcptId) delete data.receipts[old.receiptId];
+    if(old&&old.receiptId&&old.receiptId!==rcptId&&!rcptInBudget(old.receiptId)) delete data.receipts[old.receiptId];
     var i=data.transactions.findIndex(function(x){return x.id===id;});
     if(i>=0) data.transactions[i]=t; else data.transactions.push(t);
     var fq=$('txRepeat').value; if(fq&&!old){ var day=+date.slice(8,10); data.recurring.push({id:uid(),cat:t.cat,type:t.type,cents:t.cents,party:t.party,memo:t.memo,tag:t.tag,acct:t.acct,acct2:t.acct2||'',freq:fq,day:day,next:stepDate(date,FREQ[fq],day),active:true}); }
@@ -1033,7 +1077,7 @@ $('txTable').addEventListener('click',function(e){
   } else if(b.dataset.del){
     if(!arm(b,'Confirm delete')) return;
     var d=data.transactions.find(function(x){return x.id===b.dataset.del;});
-    if(d&&d.receiptId) delete data.receipts[d.receiptId];
+    if(d&&d.receiptId&&!rcptInBudget(d.receiptId)) delete data.receipts[d.receiptId];
     data.transactions=data.transactions.filter(function(x){return x.id!==b.dataset.del;}); if($('txId').value===b.dataset.del) resetForm(); commit();
   }
 });
@@ -1275,7 +1319,7 @@ function renderRecurring(){
 }
 $('recDue').addEventListener('click',function(e){
   if(e.target.id!=='recPost'||locked) return;
-  dueRecurring().forEach(function(x){ var r=x.r; data.transactions.push({id:uid(),date:x.date,cat:r.cat,type:r.type,cents:r.cents,party:r.party,memo:r.memo,ref:'',acct:r.acct,acct2:r.acct2||'',tag:r.tag}); r.next=stepDate(x.date,FREQ[r.freq],r.day); });
+  dueRecurring().forEach(function(x){ var r=x.r; data.transactions.push({id:uid(),date:x.date,cat:r.cat,type:r.type,cents:r.cents,party:r.party,memo:r.memo,ref:'',acct:r.acct,acct2:r.acct2||'',tag:r.tag,budgetId:r.budgetId||''}); r.next=stepDate(x.date,FREQ[r.freq],r.day); });
   commit();
 });
 $('recTable').addEventListener('click',function(e){
@@ -1566,6 +1610,145 @@ function timeCsv(){
 $('tmCsvDl').addEventListener('click',function(){ download('llc-books-time-'+year+'.csv',timeCsv(),'text/csv'); });
 $('tmCsvShow').addEventListener('click',function(){ var o=$('tmOut'); o.hidden=false; o.value=timeCsv(); o.focus(); o.select(); });
 
+/* ---------- Budget and purchase planning ---------- */
+var BG_STATUS={idea:'Idea',research:'Researching',planned:'Planned',ordered:'Ordered',received:'Received',cancelled:'Cancelled'};
+var BG_PRI={must:'Must have',should:'Should have',nice:'Nice to have'};
+var BG_FREQ={monthly:'per month',quarterly:'per quarter',yearly:'per year'};
+var BG_PERYR={monthly:12,quarterly:4,yearly:1};
+var bgWork={files:[],pending:{}};
+function rcptInBudget(id){ return data.budget.some(function(b){ return b.files.indexOf(id)>=0; }); }
+function rcptInLedger(id){ return data.transactions.some(function(t){ return t.receiptId===id; }); }
+function bgPer(b){ return Math.round((b.qty||1)*b.unit); }
+function bgAnnual(b){ return b.phase==='ongoing'?bgPer(b)*(BG_PERYR[b.freq]||12):bgPer(b); }
+function bgMonthly(b){ return b.phase==='ongoing'?Math.round(bgPer(b)*(BG_PERYR[b.freq]||12)/12):0; }
+function bgPaid(b,yr){ var s=0; data.transactions.forEach(function(t){ if(t.budgetId===b.id&&(!yr||yearOf(t.date)===yr)) s+=t.cents; }); return s; }
+function bgPays(b){ return data.transactions.filter(function(t){ return t.budgetId===b.id; }).sort(function(a,c){ return a.date<c.date?1:-1; }); }
+function safeUrl(u){ u=String(u||'').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(u)?u:''; }
+function processAttachment(f,cb){
+  if(/^image\//.test(f.type)||f.type==='application/pdf') return processReceipt(f,cb);
+  if(f.size>RCPT_MAX) return cb('"'+f.name+'" is '+kb(f.size)+'. Files other than images and PDFs must be under '+kb(RCPT_MAX)+'; keep larger files elsewhere and paste a link in the notes.');
+  readFile(f,function(e,u){ if(e) return cb(e); var b64=u.indexOf(',')>=0?u.slice(u.indexOf(',')+1):''; var d='data:application/octet-stream;base64,'+b64; cb(null,{name:f.name,data:d,bytes:d.length,added:today()}); });
+}
+function viewAny(id){ if(bgWork.pending[id]){ data.receipts[id]=bgWork.pending[id]; viewReceipt(id); delete data.receipts[id]; } else viewReceipt(id); }
+function fileOf(id){ return bgWork.pending[id]||data.receipts[id]; }
+function renderBgFiles(){
+  $('bgFileList').innerHTML=bgWork.files.length?bgWork.files.map(function(id){ var r=fileOf(id); if(!r) return ''; var img=/^data:image\//.test(r.data);
+    return '<div class="row" style="margin-top:6px">'+(img?'<img alt="" src="'+r.data+'" style="height:40px;width:40px;object-fit:cover;border:1px solid var(--line);border-radius:4px">':'<span class="tag">'+(/pdf/.test(r.data.slice(0,30))?'PDF':'File')+'</span>')+'<span>'+esc(r.name)+' <span class="hint">'+kb(r.bytes)+(bgWork.pending[id]?', not saved yet':'')+'</span></span><button class="btn small" type="button" data-bgview="'+esc(id)+'">View</button><button class="btn small danger" type="button" data-bgrm="'+esc(id)+'">Remove</button></div>'; }).join(''):'<span class="hint">No attachments.</span>';
+}
+function renderBgPays(){
+  var id=$('bgId').value, b=data.budget.find(function(x){return x.id===id;}), box=$('bgPays');
+  if(!b){ box.hidden=true; box.innerHTML=''; return; }
+  var p=bgPays(b), rec=data.recurring.filter(function(r){ return r.budgetId===b.id; });
+  box.hidden=false;
+  box.innerHTML='<label>Payments recorded in the ledger</label>'+(p.length?'<div class="tablewrap"><table><tbody>'+p.map(function(t){ return '<tr><td class="nowrap">'+esc(t.date)+'</td><td>'+esc(CAT_INDEX[t.cat].label)+'</td><td>'+esc(t.acct)+'</td><td class="num">'+money(t.cents)+'</td><td class="acts"><button class="btn small danger mut" type="button" data-bgunpay="'+esc(t.id)+'">Remove from ledger</button></td></tr>'; }).join('')+'</tbody></table></div>':'<span class="hint">None yet. Use "Record payment" in the list when you pay for it.</span>')+
+    (rec.length?'<p class="hint">Linked recurring ledger entr'+(rec.length===1?'y':'ies')+': '+rec.map(function(r){ return money(r.cents)+' '+r.freq+(r.active?', next '+r.next:', paused'); }).join('; ')+'. Manage under Recurring entries on the Ledger tab.</p>':'');
+}
+function resetBg(){
+  ['bgId','bgName','bgUnit','bgVendor','bgUrl','bgOrder','bgExpect','bgRecv','bgTag','bgNotes'].forEach(function(i){ $(i).value=''; });
+  $('bgQty').value='1'; $('bgPhase').value='startup'; $('bgFreq').value='monthly'; $('bgStatus').value='idea'; $('bgPri').value='should'; $('bgFiles').value='';
+  fillCats($('bgCat'),'expense',false); bgWork={files:[],pending:{}}; renderBgFiles(); renderBgPays(); syncBgPhase();
+  $('bgSave').textContent='Add item'; $('bgCancel').hidden=true; $('bgErr').textContent=''; $('bgFormTitle').textContent='Add an item';
+}
+function syncBgPhase(){ $('bgFreqW').hidden=$('bgPhase').value!=='ongoing'; }
+function renderBudget(){
+  var y=year, live=data.budget.filter(function(b){return b.status!=='cancelled';});
+  var su=live.filter(function(b){return b.phase==='startup';}), og=live.filter(function(b){return b.phase==='ongoing';});
+  var suB=su.reduce(function(a,b){return a+bgAnnual(b);},0), suP=su.reduce(function(a,b){return a+bgPaid(b);},0);
+  var ogM=og.reduce(function(a,b){return a+bgMonthly(b);},0), ogY=og.reduce(function(a,b){return a+bgAnnual(b);},0), ogP=og.reduce(function(a,b){return a+bgPaid(b,y);},0);
+  var unpaid=live.filter(function(b){ return !bgPays(b).length; }), unpaidAmt=unpaid.reduce(function(a,b){return a+bgPer(b);},0);
+  var td=today(), awaiting=live.filter(function(b){return b.status==='ordered'&&(b.phase==='startup'||isDate(b.expectDate));}), late=awaiting.filter(function(b){ return isDate(b.expectDate)&&b.expectDate<td; });
+  $('bgTiles').innerHTML=[['Start-up budget',money(suB),'Paid '+money(suP)+', '+money(Math.max(0,suB-suP))+' left'],['Ongoing budget',money(ogM)+' / mo',money(ogY)+' per year'],['Ongoing paid, '+y,money(ogP),'Against '+money(ogY)+' budgeted'],['Not yet paid',String(unpaid.length)+' item'+(unpaid.length===1?'':'s'),'About '+money(unpaidAmt)+' at budgeted cost'],['Awaiting delivery',String(awaiting.length),late.length?late.length+' past the expected date':'None late']].map(function(t){ return '<div class="tile"><div class="k">'+esc(t[0])+'</div><div class="v">'+esc(t[1])+'</div><div class="s">'+esc(t[2])+'</div></div>'; }).join('');
+  var q=$('bgfSearch').value.trim().toLowerCase(), fp=$('bgfPhase').value, fs=$('bgfStatus').value, fc=$('bgfCat').value, hc=$('bgfHide').checked;
+  var rows=data.budget.filter(function(b){ if(hc&&b.status==='cancelled'&&fs!=='cancelled') return false; if(fp&&b.phase!==fp) return false; if(fs&&b.status!==fs) return false; if(fc&&b.cat!==fc) return false; if(q&&(b.name+' '+b.vendor+' '+b.notes+' '+b.tag).toLowerCase().indexOf(q)<0) return false; return true; })
+    .sort(function(a,b){ var o={ordered:0,planned:1,research:2,idea:3,received:4,cancelled:5}; return (o[a.status]-o[b.status])||a.name.localeCompare(b.name); });
+  $('bgTable').tBodies[0].innerHTML=rows.length?rows.map(function(b){
+    var c=CAT_INDEX[b.cat]||{label:b.cat}, u=safeUrl(b.url), paid=b.phase==='ongoing'?bgPaid(b,y):bgPaid(b), pays=bgPays(b).length, lateD=b.status==='ordered'&&isDate(b.expectDate)&&b.expectDate<td;
+    var st='<span class="tag'+(b.status==='received'?' good':(lateD?' warn':''))+'">'+BG_STATUS[b.status]+'</span>'+(pays?' <span class="tag good">In ledger</span>':'');
+    var dates=[b.orderDate?'Ordered '+b.orderDate:'',b.expectDate&&b.status!=='received'?'Expected '+b.expectDate+(lateD?' (late)':''):'',b.recvDate?'Received '+b.recvDate:''].filter(Boolean).join('<br>');
+    return '<tr><td><strong>'+esc(b.name)+'</strong>'+(b.vendor||u?'<div class="hint">'+esc(b.vendor)+(u?(b.vendor?' · ':'')+'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">link</a>':'')+'</div>':'')+(b.files.length?'<div class="hint">'+b.files.length+' attachment'+(b.files.length===1?'':'s')+'</div>':'')+'</td><td>'+esc(c.label)+'<div class="hint">'+BG_PRI[b.priority]+'</div></td><td>'+(b.phase==='ongoing'?'Ongoing':'Start-up')+'</td><td>'+st+'</td><td class="num">'+money(bgPer(b))+(b.phase==='ongoing'?'<div class="hint">'+BG_FREQ[b.freq]+(b.freq==='yearly'?'':', '+money(bgAnnual(b))+'/yr')+'</div>':(b.qty>1?'<div class="hint">'+b.qty+' x '+money(b.unit)+'</div>':''))+'</td><td class="num">'+(paid?money(paid):'')+(b.phase==='ongoing'&&paid?'<div class="hint">in '+y+'</div>':'')+'</td><td class="hint">'+dates+'</td><td class="acts noprint">'+(b.status!=='cancelled'?'<button class="btn small primary mut" type="button" data-bgpay="'+esc(b.id)+'">Record payment</button> ':'')+'<button class="btn small mut" type="button" data-bgedit="'+esc(b.id)+'">Edit</button> <button class="btn small danger mut" type="button" data-bgdel="'+esc(b.id)+'">Delete</button></td></tr>';
+  }).join(''):'<tr><td colspan="8" class="empty">'+(data.budget.length?'No items match these filters.':'No items yet. Add the first thing you plan to buy above.')+'</td></tr>';
+  var byC={}; live.forEach(function(b){ var k=b.cat, o=byC[k]||(byC[k]={b:0,p:0}); o.b+=bgAnnual(b); o.p+=b.phase==='ongoing'?bgPaid(b,y):bgPaid(b); });
+  var ks=Object.keys(byC).sort(function(a,b){ return byC[b].b-byC[a].b; }), tb=0, tp=0;
+  $('bgCatTable').tBodies[0].innerHTML=ks.length?ks.map(function(k){ var o=byC[k]; tb+=o.b; tp+=o.p; return '<tr><td>'+esc((CAT_INDEX[k]||{label:k}).label)+'</td><td class="num">'+money(o.b)+'</td><td class="num">'+money(o.p)+'</td><td class="num '+(o.p>o.b?'neg':'')+'">'+money(o.b-o.p)+'</td></tr>'; }).join('')+'<tr><td><strong>Total</strong></td><td class="num"><strong>'+money(tb)+'</strong></td><td class="num"><strong>'+money(tp)+'</strong></td><td class="num '+(tp>tb?'neg':'')+'"><strong>'+money(tb-tp)+'</strong></td></tr>':'<tr><td colspan="4" class="empty">Nothing budgeted yet.</td></tr>';
+  var pc=$('bgfCat').value; $('bgfCat').innerHTML='<option value="">All categories</option>'+CATS.expense.map(function(c){ return '<option value="'+esc(c.id)+'"'+(c.id===pc?' selected':'')+'>'+esc(c.label)+'</option>'; }).join('');
+  if(!$('bgId').value){ var keep=$('bgCat').value; fillCats($('bgCat'),'expense',false,keep&&CAT_INDEX[keep]?keep:undefined); }
+}
+$('bgPhase').addEventListener('change',syncBgPhase);
+$('bgFiles').addEventListener('change',function(){
+  var fl=Array.prototype.slice.call(this.files||[]), input=this, errs2=[]; if(!fl.length) return; $('bgSave').disabled=true; setStatus('Preparing attachments...');
+  (function next(){ var f=fl.shift(); if(!f){ $('bgSave').disabled=locked; input.value=''; renderBgFiles(); $('bgErr').textContent=errs2.join(' '); setStatus(''); return; }
+    processAttachment(f,function(err,rc){ if(err) errs2.push(err); else { var id=uid(); bgWork.pending[id]=rc; bgWork.files.push(id); } next(); }); })();
+});
+$('bgFileList').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.bgview) viewAny(b.dataset.bgview);
+  else if(b.dataset.bgrm){ var id=b.dataset.bgrm; bgWork.files=bgWork.files.filter(function(x){return x!==id;}); delete bgWork.pending[id]; renderBgFiles(); } });
+$('bgPays').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||!b.dataset.bgunpay||locked) return; if(!arm(b,'Confirm remove')) return;
+  var t=data.transactions.find(function(x){return x.id===b.dataset.bgunpay;}); if(t&&t.receiptId&&!rcptInBudget(t.receiptId)) delete data.receipts[t.receiptId];
+  data.transactions=data.transactions.filter(function(x){return x.id!==b.dataset.bgunpay;}); commit(); renderBgPays(); });
+$('bgForm').addEventListener('submit',function(e){
+  e.preventDefault(); if(locked) return;
+  var name=$('bgName').value.trim(), unit=$('bgUnit').value.trim()===''?0:toCents($('bgUnit').value), qty=num($('bgQty').value), url=$('bgUrl').value.trim();
+  if(!name){ $('bgErr').textContent='Enter what you plan to buy.'; return; }
+  if(isNaN(unit)){ $('bgErr').textContent='Enter the cost as a number, for example 1299.00.'; return; }
+  if(isNaN(qty)||qty<=0){ $('bgErr').textContent='Quantity must be a positive number.'; return; }
+  if(url&&!safeUrl(url)){ $('bgErr').textContent='The link must start with http:// or https://.'; return; }
+  var dts=['bgOrder','bgExpect','bgRecv']; for(var i=0;i<3;i++){ var v=$(dts[i]).value; if(v&&!isDate(v)){ $('bgErr').textContent='Check the dates.'; return; } }
+  var id=$('bgId').value||uid(), old=data.budget.find(function(x){return x.id===id;}), status=$('bgStatus').value;
+  if(status==='received'&&!$('bgRecv').value) $('bgRecv').value=today();
+  Object.keys(bgWork.pending).forEach(function(k){ if(bgWork.files.indexOf(k)>=0) data.receipts[k]=bgWork.pending[k]; });
+  if(old) old.files.forEach(function(f){ if(bgWork.files.indexOf(f)<0&&!rcptInLedger(f)) delete data.receipts[f]; });
+  var it={id:id, name:name, cat:$('bgCat').value, phase:$('bgPhase').value, freq:$('bgFreq').value, qty:Math.round(qty*100)/100, unit:unit, vendor:$('bgVendor').value.trim(), url:url, status:status, priority:$('bgPri').value, orderDate:$('bgOrder').value, expectDate:$('bgExpect').value, recvDate:$('bgRecv').value, notes:$('bgNotes').value.trim(), files:bgWork.files.slice(), tag:$('bgTag').value.trim(), added:old?old.added:today()};
+  if(old) data.budget[data.budget.indexOf(old)]=it; else data.budget.push(it);
+  resetBg(); commit();
+});
+$('bgCancel').addEventListener('click',resetBg);
+['bgfSearch','bgfPhase','bgfStatus','bgfCat','bgfHide'].forEach(function(id){ $(id).addEventListener('input',renderBudget); $(id).addEventListener('change',renderBudget); });
+$('bgTable').addEventListener('click',function(e){
+  var b=e.target.closest('button'); if(!b||locked) return; var d=b.dataset;
+  if(d.bgedit){ var it=data.budget.find(function(x){return x.id===d.bgedit;}); if(!it) return;
+    $('bgId').value=it.id; $('bgName').value=it.name; fillCats($('bgCat'),'expense',false,it.cat); $('bgPhase').value=it.phase; $('bgFreq').value=it.freq; $('bgQty').value=it.qty; $('bgUnit').value=it.unit?(it.unit/100).toFixed(2):'';
+    $('bgVendor').value=it.vendor; $('bgUrl').value=it.url; $('bgStatus').value=it.status; $('bgPri').value=it.priority; $('bgOrder').value=it.orderDate; $('bgExpect').value=it.expectDate; $('bgRecv').value=it.recvDate; $('bgTag').value=it.tag; $('bgNotes').value=it.notes;
+    bgWork={files:it.files.slice(),pending:{}}; renderBgFiles(); syncBgPhase(); renderBgPays();
+    $('bgSave').textContent='Save changes'; $('bgCancel').hidden=false; $('bgFormTitle').textContent='Edit '+it.name; $('bgForm').scrollIntoView(); }
+  else if(d.bgdel){ var it2=data.budget.find(function(x){return x.id===d.bgdel;}); if(!it2) return; var np=bgPays(it2).length;
+    if(!arm(b,np?'Delete (ledger entries stay)':'Confirm delete')) return;
+    it2.files.forEach(function(f){ if(!rcptInLedger(f)) delete data.receipts[f]; });
+    data.transactions.forEach(function(t){ if(t.budgetId===it2.id) delete t.budgetId; }); data.recurring.forEach(function(r){ if(r.budgetId===it2.id) delete r.budgetId; });
+    data.budget=data.budget.filter(function(x){return x.id!==it2.id;}); if($('bgId').value===it2.id) resetBg(); commit(); }
+  else if(d.bgpay) bgPayDialog(d.bgpay);
+});
+function bgPayDialog(id){
+  var it=data.budget.find(function(x){return x.id===id;}); if(!it) return;
+  var td=today(), def=isDate(it.orderDate)&&it.orderDate<=td?it.orderDate:td, og=it.phase==='ongoing', files=it.files.filter(function(f){return data.receipts[f];});
+  openOverlay('<div class="bar"><strong>Record payment: '+esc(it.name)+'</strong><span class="spacer"></span><button class="btn" data-close type="button">Cancel</button></div>'+
+    '<p class="hint">This adds an expense to the ledger, so it appears in your profit and loss. On the cash basis, use the date the money actually left your account or was charged to your card.</p>'+
+    '<div class="grid2"><div><label for="pbDate">Date paid</label><input type="date" id="pbDate" value="'+def+'"></div><div><label for="pbAmt">Amount paid ($)</label><input id="pbAmt" inputmode="decimal" value="'+(bgPer(it)?(bgPer(it)/100).toFixed(2):'')+'"></div>'+
+    '<div><label for="pbAcct">Paid via</label><input id="pbAcct" list="acctList" value="'+esc(data.settings.defaultAcct||'')+'"></div><div><label for="pbCat">Ledger category</label><select id="pbCat"></select></div>'+
+    '<div><label for="pbRcpt">Attach as the ledger receipt</label><select id="pbRcpt"><option value="">None</option>'+files.map(function(f){ return '<option value="'+esc(f)+'">'+esc(data.receipts[f].name)+'</option>'; }).join('')+'</select></div>'+
+    '<div style="align-self:end">'+(it.status!=='ordered'&&it.status!=='received'?'<label class="inline"><input type="checkbox" id="pbOrdered" checked> Mark the item as ordered</label><br>':'')+(og?'<label class="inline"><input type="checkbox" id="pbRepeat"> Also add it to the ledger automatically '+BG_FREQ[it.freq]+' (recurring entry)</label>':'')+'</div></div>'+
+    '<div class="row" style="margin-top:12px"><button class="btn primary" type="button" id="pbOk">Add to ledger</button><span class="hint neg" id="pbErr"></span></div>');
+  fillCats($('pbCat'),'expense',false,CAT_INDEX[it.cat]?it.cat:undefined); if(files.length===1) $('pbRcpt').value=files[0];
+  $('pbOk').onclick=function(){
+    var d=$('pbDate').value, c=toCents($('pbAmt').value), cat=$('pbCat').value;
+    if(!isDate(d)){ $('pbErr').textContent='Enter the date paid.'; return; }
+    if(isNaN(c)||c<=0){ $('pbErr').textContent='Enter the amount paid.'; return; }
+    var t={id:uid(), date:d, cat:cat, type:'expense', cents:c, party:it.vendor, memo:it.name, ref:'', acct:$('pbAcct').value.trim(), tag:it.tag, budgetId:it.id};
+    if($('pbRcpt').value) t.receiptId=$('pbRcpt').value;
+    data.transactions.push(t);
+    if($('pbOrdered')&&$('pbOrdered').checked){ it.status='ordered'; if(!it.orderDate) it.orderDate=d; }
+    if($('pbRepeat')&&$('pbRepeat').checked){ var day=+d.slice(8,10); data.recurring.push({id:uid(),cat:cat,type:'expense',cents:c,party:it.vendor,memo:it.name,tag:it.tag,acct:t.acct,acct2:'',freq:it.freq,day:day,next:stepDate(d,FREQ[it.freq],day),active:true,budgetId:it.id}); }
+    year=yearOf(d); closeOverlay(); commit(); setStatus('Added '+money(c)+' to the ledger for '+it.name+'.');
+  };
+}
+function bgCsv(){
+  var q=function(s){ s=String(s==null?'':s); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; };
+  var L=['Item,Category,Type,Frequency,Status,Priority,Quantity,Unit cost,Budget per period,Budget per year,Paid to date,Vendor,Link,Ordered,Expected,Received,Tag,Attachments,Notes'];
+  data.budget.forEach(function(b){ L.push([q(b.name),q((CAT_INDEX[b.cat]||{label:b.cat}).label),b.phase==='ongoing'?'Ongoing':'Start-up',b.phase==='ongoing'?b.freq:'one-time',BG_STATUS[b.status],q(BG_PRI[b.priority]),b.qty,(b.unit/100).toFixed(2),(bgPer(b)/100).toFixed(2),(bgAnnual(b)/100).toFixed(2),(bgPaid(b)/100).toFixed(2),q(b.vendor),q(b.url),b.orderDate,b.expectDate,b.recvDate,q(b.tag),b.files.length,q(b.notes)].join(',')); });
+  return L.join('\r\n');
+}
+$('bgCsvDl').addEventListener('click',function(){ download('llc-budget-'+today()+'.csv',bgCsv(),'text/csv'); });
+$('bgCsvShow').addEventListener('click',function(){ var o=$('bgOut'); o.hidden=false; o.value=bgCsv(); o.focus(); o.select(); });
+
 /* ---------- Accounts, P&L and balance sheet ---------- */
 var ACCT_TYPES={bank:'Bank or cash',card:'Credit card',loan:'Loan or other liability',asset:'Other asset'};
 function acctCfg(n){ return data.accounts.find(function(a){return a.name===n;})||null; }
@@ -1786,7 +1969,8 @@ var CAL_TYPES=[
   ['nec','Forms 1099-NEC for contractors','January 31, shown only if you recorded contract labor the year before'],
   ['soi','Statement of Information (LLC-12)','90 days after the filing date, then by the end of the filing month every two years'],
   ['close','Monthly close','The 10th of each month, for the month before'],
-  ['retainer','Retainer invoices','Each month for each retainer client; marked done automatically when that month\'s invoice exists']
+  ['retainer','Retainer invoices','Each month for each retainer client; marked done automatically when that month\'s invoice exists'],
+  ['delivery','Expected deliveries','The expected delivery date of each item marked Ordered on the Budget tab; marked done when you set it to Received']
 ];
 var popOpen=false, popShownFor=null;
 function fdate(){ return isDate(data.settings.formationDate)?data.settings.formationDate:''; }
@@ -1834,6 +2018,7 @@ function occurrences(toDays){
   var floor=addDays(td,-400);
   data.reminders.forEach(function(r){ var d=r.date, n=0, day=+r.date.slice(8,10);
     while(d<=to&&n<600){ if(d>=floor&&(d>=r.added||d===r.date)) out.push({id:'custom',custom:r.id,key:'c'+r.id+'|'+d,date:d,title:r.title,detail:r.notes,tab:'',auto:''}); if(r.freq==='once') break; d=stepDate(d,CALF[r.freq],day); n++; } });
+  data.budget.forEach(function(b){ if((b.status==='ordered'||b.status==='received')&&isDate(b.expectDate)) add('delivery',b.expectDate,'Expected delivery: '+b.name,(b.vendor?'From '+b.vendor+'. ':'')+'Mark it Received on the Budget tab when it arrives.','budget',b.status==='received'?'Received'+(b.recvDate?' '+b.recvDate:''):''); });
   out.forEach(function(o){ o.done=data.calDone[o.key]||''; });
   out.sort(function(a,b){ return a.date<b.date?-1:(a.date>b.date?1:a.title.localeCompare(b.title)); });
   return out;
@@ -1949,7 +2134,7 @@ $('icsShow').addEventListener('click',function(){ var r=buildIcs(), o=$('icsOut'
 Array.prototype.forEach.call(document.querySelectorAll('nav.tabs button'),function(b){
   b.addEventListener('click',function(){
     Array.prototype.forEach.call(document.querySelectorAll('nav.tabs button'),function(x){ x.setAttribute('aria-selected',x===b?'true':'false'); });
-    ['home','ledger','invoices','time','calendar','statements','reports','mileage','settings'].forEach(function(t){ $('tab-'+t).hidden=(t!==b.dataset.tab); });
+    ['home','ledger','invoices','time','budget','calendar','statements','reports','mileage','settings'].forEach(function(t){ $('tab-'+t).hidden=(t!==b.dataset.tab); });
     render();
   });
 });
